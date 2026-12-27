@@ -43,7 +43,13 @@ import {
   type PersistedCyberJourneyState,
 } from './utils/appPersistence';
 import { CYBER_INSURANCE_RECOMMENDATION } from './data/recommendations';
-import { TOUR_STEPS } from './data/tourSteps';
+import {
+  TOUR_BIZVIEW_PROMPTS,
+  TOUR_BIZVIEW_TAKEAWAY,
+  TOUR_GENERAL_PROMPTS,
+  TOUR_GENERAL_TAKEAWAY,
+  TOUR_STEPS,
+} from './data/tourSteps';
 import type {
   ActiveScreenContextId,
   AskVyaparActionId,
@@ -88,26 +94,12 @@ type HelpOverlayState =
 
 type ConversationsMap = Partial<Record<ActiveScreenContextId, AskVyaparMessage[]>>;
 
-const TOUR_ASK_VYAPAR_PREVIEW: AskVyaparMessage[] = [
-  {
-    id: 'tour-ask-user',
-    role: 'user',
-    text: 'How are my sales compared with yesterday?',
-    timestamp: 'Tour preview',
-  },
-  {
-    id: 'tour-ask-reply',
-    role: 'assistant',
-    text: 'Sales are ₹11,58,754 across 153 payments today—21% below yesterday (₹14,66,428), with ₹0 deducted. Ask to check settlements or download a report.',
-    timestamp: 'Tour preview',
-  },
-];
-
 interface TourRestoreSnapshot {
   activeTab: NavTabId;
   helpView: HelpOverlayState;
   askMode: AskVyaparMode;
   cyberSheetOpen: boolean;
+  notificationsOpen: boolean;
   selectedThreadContext: ActiveScreenContextId | null;
   scrollY: number;
   resolverCaseId: ResolverCaseId | null;
@@ -190,8 +182,9 @@ export default function App() {
   const [welcomeTourSeen, setWelcomeTourSeen] = useState<boolean>(
     initialPersisted.welcomeTourSeen
   );
-  const [isFirstVisitTour, setIsFirstVisitTour] = useState(false);
   const [tourStepIndex, setTourStepIndex] = useState<number | null>(null);
+  const [tourViewMode, setTourViewMode] = useState<'step' | 'offer' | 'closing'>('step');
+  const [tourTransitionKey, setTourTransitionKey] = useState(0);
   const hasAutoLaunchedTourRef = useRef(false);
   const tourSnapshotRef = useRef<TourRestoreSnapshot | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -344,6 +337,33 @@ export default function App() {
     ]
   );
 
+  // Separate BizView-scoped evaluation strictly for the optional tour offer interlude
+  // (enforces all 5 safeguards identically to the home screen).
+  const bizviewCrossSellDecision = useMemo(
+    () =>
+      evaluateCrossSellEligibility(
+        buildCrossSellInputFromScenario(crossSellScenario, 'bizview', {
+          unresolvedCaseA: issueWorkflow.caseAUnresolved,
+          unresolvedCaseB: issueWorkflow.caseBUnresolved,
+          hasActiveSupportDraft: hasSavedDraftSuppression,
+          cooldownActive: cyberCooldownActive,
+          dismissCount: cyberDismissCount,
+          impressionCount: cyberImpressionCount,
+          hasConfirmedSupplierPayable: Boolean(activeConnectedContext),
+        })
+      ),
+    [
+      crossSellScenario,
+      issueWorkflow.caseAUnresolved,
+      issueWorkflow.caseBUnresolved,
+      hasSavedDraftSuppression,
+      cyberCooldownActive,
+      cyberDismissCount,
+      cyberImpressionCount,
+      activeConnectedContext,
+    ]
+  );
+
   const handleSelectScenario = useCallback(
     (scenarioId: CrossSellDemoScenarioId) => {
       setCrossSellScenario(scenarioId);
@@ -419,7 +439,7 @@ export default function App() {
     setConnectedSheetOpen(false);
     setNotificationsOpen(false);
     setTourStepIndex(null);
-    setIsFirstVisitTour(false);
+    setTourViewMode('step');
     setWelcomeTourSeen(defaults.welcomeTourSeen);
     hasAutoLaunchedTourRef.current = false;
     showNotice('Saved session data reset to defaults.');
@@ -598,68 +618,50 @@ export default function App() {
     setClosingSheetTab(null);
     setWhatsappPreviewOpen(false);
     setConnectedSheetOpen(false);
+    setNotificationsOpen(false);
+    setTourViewMode('step');
+    setTourTransitionKey((prev) => prev + 1);
 
     switch (step.id) {
+      case 'bizview_glance':
+        setHelpView({ screen: 'closed' });
+        setAskMode('closed');
+        setResolverCaseId(null);
+        setSelectedThreadContext(null);
+        setActiveTab('bizview');
+        break;
       case 'daily_closing':
         setHelpView({ screen: 'closed' });
         setAskMode('closed');
         setResolverCaseId(null);
-        setActiveTab('bizview');
-        window.setTimeout(() => {
-          document
-            .getElementById('daily-closing-strip')
-            ?.scrollIntoView({ behavior: 'auto', block: 'center' });
-        }, 60);
-        break;
-      case 'ask_vyapar':
-        setHelpView({ screen: 'closed' });
-        setActiveTab('bizview');
         setSelectedThreadContext(null);
+        setActiveTab('bizview');
+        break;
+      case 'ask_hero':
+        setHelpView({ screen: 'closed' });
         setResolverCaseId(null);
+        setSelectedThreadContext(null);
+        setActiveTab('bizview');
         setAskMode('half');
-        window.setTimeout(() => window.scrollTo({ top: 0, behavior: 'auto' }), 40);
         break;
-      case 'contextual_resolver':
+      case 'support_listening':
         setHelpView({ screen: 'closed' });
+        setAskMode('closed');
+        setResolverCaseId(null);
         setSelectedThreadContext(null);
-        setAskMode('closed');
-        setResolverCaseId(null);
         setActiveTab('transaction');
-        window.setTimeout(() => {
-          document
-            .querySelector('[data-tour="transaction-resolver-cta"]')
-            ?.scrollIntoView({ behavior: 'auto', block: 'center' });
-        }, 60);
         break;
-      case 'support_handoff':
-        setAskMode('closed');
-        setResolverCaseId(null);
-        setActiveTab('transaction');
-        setHelpView({ screen: 'draft', caseId: 'case_a', originTab: 'transaction' });
-        break;
-      case 'connected_context':
+      case 'ask_anything':
         setHelpView({ screen: 'closed' });
-        setAskMode('closed');
         setResolverCaseId(null);
+        setSelectedThreadContext(null);
         setActiveTab('bizview');
-        setConnectedSheetOpen(true);
-        break;
-      case 'contextual_recommendations':
-        setHelpView({ screen: 'closed' });
-        setAskMode('closed');
-        setResolverCaseId(null);
-        setActiveTab('bizview');
-        window.setTimeout(() => {
-          document
-            .querySelector('[data-tour="grow-business-slot"]')
-            ?.scrollIntoView({ behavior: 'auto', block: 'start' });
-        }, 80);
+        setAskMode('half');
         break;
     }
   }, []);
 
   const startTour = useCallback(() => {
-    // Do not disrupt an active payment, transaction, settlement, or support flow
     if (hasOverlay || activeTab !== 'bizview') {
       showNotice('Return to BizView to start the quick tour.');
       return;
@@ -669,6 +671,7 @@ export default function App() {
       helpView,
       askMode,
       cyberSheetOpen,
+      notificationsOpen,
       selectedThreadContext,
       scrollY: window.scrollY,
       resolverCaseId,
@@ -682,8 +685,8 @@ export default function App() {
       cyberDismissCount,
       cyberImpressionCount,
     };
-    setIsFirstVisitTour(false);
     setTourStepIndex(0);
+    setTourViewMode('step');
     applyTourStep(0);
   }, [
     hasOverlay,
@@ -691,6 +694,7 @@ export default function App() {
     helpView,
     askMode,
     cyberSheetOpen,
+    notificationsOpen,
     selectedThreadContext,
     resolverCaseId,
     closingPersonaId,
@@ -706,44 +710,54 @@ export default function App() {
     showNotice,
   ]);
 
-  const exitTour = useCallback(
-    (completed: boolean) => {
-      const snapshot = tourSnapshotRef.current;
-      tourSnapshotRef.current = null;
-      setTourStepIndex(null);
-      setIsFirstVisitTour(false);
-      setWelcomeTourSeen(true);
+  const exitTour = useCallback(() => {
+    const snapshot = tourSnapshotRef.current;
+    tourSnapshotRef.current = null;
+    setTourStepIndex(null);
+    setTourViewMode('step');
+    setWelcomeTourSeen(true);
 
-      if (snapshot) {
-        setActiveTab(snapshot.activeTab);
-        setHelpView(snapshot.helpView);
-        setAskMode(snapshot.askMode);
-        setCyberSheetOpen(snapshot.cyberSheetOpen);
-        setResolverCaseId(snapshot.resolverCaseId);
-        setClosingSheetTab(snapshot.closingSheetTab);
-        setWhatsappPreviewOpen(snapshot.whatsappPreviewOpen);
-        setConnectedSheetOpen(snapshot.connectedSheetOpen);
-        setCrossSellScenario(snapshot.crossSellScenario);
-        setSupportDraftUnresolved(snapshot.supportDraftUnresolved);
-        setCyberCooldownActive(snapshot.cyberCooldownActive);
-        setCyberDismissCount(snapshot.cyberDismissCount);
-        setCyberImpressionCount(snapshot.cyberImpressionCount);
-        window.setTimeout(() => {
-          setSelectedThreadContext(snapshot.selectedThreadContext);
-          window.scrollTo({ top: snapshot.scrollY, behavior: 'auto' });
-        }, 50);
-      }
+    if (snapshot) {
+      setActiveTab(snapshot.activeTab);
+      setHelpView(snapshot.helpView);
+      setAskMode(snapshot.askMode);
+      setCyberSheetOpen(snapshot.cyberSheetOpen);
+      setNotificationsOpen(snapshot.notificationsOpen);
+      setResolverCaseId(snapshot.resolverCaseId);
+      setClosingSheetTab(snapshot.closingSheetTab);
+      setWhatsappPreviewOpen(snapshot.whatsappPreviewOpen);
+      setConnectedSheetOpen(snapshot.connectedSheetOpen);
+      setCrossSellScenario(snapshot.crossSellScenario);
+      setSupportDraftUnresolved(snapshot.supportDraftUnresolved);
+      setCyberCooldownActive(snapshot.cyberCooldownActive);
+      setCyberDismissCount(snapshot.cyberDismissCount);
+      setCyberImpressionCount(snapshot.cyberImpressionCount);
+      window.setTimeout(() => {
+        setSelectedThreadContext(snapshot.selectedThreadContext);
+        window.scrollTo({ top: snapshot.scrollY, behavior: 'auto' });
+      }, 50);
+    }
+  }, []);
 
-      if (completed) {
-        showNotice(
-          'Tour complete. Explore BizView, Transaction, Settlements, or Ask Vyapar anytime.'
-        );
-      }
-    },
-    [showNotice]
-  );
+  const handleCompleteTourClosing = useCallback(() => {
+    tourSnapshotRef.current = null;
+    setTourStepIndex(null);
+    setTourViewMode('step');
+    setWelcomeTourSeen(true);
+    setHelpView({ screen: 'closed' });
+    setAskMode('closed');
+    setResolverCaseId(null);
+    setSelectedThreadContext(null);
+    setCyberSheetOpen(false);
+    setClosingSheetTab(null);
+    setWhatsappPreviewOpen(false);
+    setConnectedSheetOpen(false);
+    setNotificationsOpen(false);
+    setActiveTab('bizview');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
-  // Automatically launch the existing 6-step welcome tour once on genuine first visit
+  // Automatically launch the five-step warm welcome tour once on genuine first visit
   useEffect(() => {
     if (welcomeTourSeen || hasAutoLaunchedTourRef.current || isTourActive) {
       return;
@@ -753,7 +767,7 @@ export default function App() {
     }
     const launchTimer = window.setTimeout(() => {
       if (hasAutoLaunchedTourRef.current) return;
-      const firstTarget = document.querySelector('[data-tour="daily-closing-strip"]');
+      const firstTarget = document.querySelector('[data-tour="bizview-overview"]');
       if (!(firstTarget instanceof HTMLElement)) return;
       hasAutoLaunchedTourRef.current = true;
       tourSnapshotRef.current = {
@@ -761,6 +775,7 @@ export default function App() {
         helpView: { screen: 'closed' },
         askMode: 'closed',
         cyberSheetOpen: false,
+        notificationsOpen: false,
         selectedThreadContext: null,
         scrollY: window.scrollY,
         resolverCaseId: null,
@@ -774,8 +789,8 @@ export default function App() {
         cyberDismissCount,
         cyberImpressionCount,
       };
-      setIsFirstVisitTour(true);
       setTourStepIndex(0);
+      setTourViewMode('step');
       applyTourStep(0);
     }, 320);
 
@@ -796,29 +811,78 @@ export default function App() {
 
   const handleTourNext = useCallback(() => {
     if (tourStepIndex === null) return;
+    // After Step 3 (Ask Vyapar hero), optionally show at most ONE eligible offer interlude
+    if (tourStepIndex === 2) {
+      if (bizviewCrossSellDecision.allowed && bizviewCrossSellDecision.recommendation) {
+        setHelpView({ screen: 'closed' });
+        setAskMode('closed');
+        setResolverCaseId(null);
+        setSelectedThreadContext(null);
+        setActiveTab('bizview');
+        setTourViewMode('offer');
+        setTourTransitionKey((prev) => prev + 1);
+        return;
+      }
+      setTourStepIndex(3);
+      applyTourStep(3);
+      return;
+    }
     if (tourStepIndex >= TOUR_STEPS.length - 1) {
-      exitTour(true);
+      setAskMode('closed');
+      setHelpView({ screen: 'closed' });
+      setResolverCaseId(null);
+      setTourViewMode('closing');
       return;
     }
     const nextIndex = tourStepIndex + 1;
     setTourStepIndex(nextIndex);
     applyTourStep(nextIndex);
-  }, [tourStepIndex, applyTourStep, exitTour]);
+  }, [tourStepIndex, bizviewCrossSellDecision, applyTourStep]);
+
+  const handleTourFinish = useCallback(() => {
+    setAskMode('closed');
+    setHelpView({ screen: 'closed' });
+    setResolverCaseId(null);
+    setSelectedThreadContext(null);
+    setActiveTab('bizview');
+    setTourViewMode('closing');
+  }, []);
 
   const handleTourBack = useCallback(() => {
-    if (tourStepIndex === null || tourStepIndex <= 0) return;
+    if (tourStepIndex === null) return;
+    if (tourViewMode === 'offer') {
+      setTourStepIndex(2);
+      applyTourStep(2);
+      return;
+    }
+    if (tourStepIndex <= 0) return;
     const prevIndex = tourStepIndex - 1;
     setTourStepIndex(prevIndex);
     applyTourStep(prevIndex);
-  }, [tourStepIndex, applyTourStep]);
+  }, [tourStepIndex, tourViewMode, applyTourStep]);
 
-  const handleSelectTourDraftCase = useCallback((caseId: SupportDraftCaseId) => {
-    setAskMode('closed');
-    setResolverCaseId(null);
-    const originTab: NavTabId = caseId === 'case_a' ? 'transaction' : 'settlements';
-    setActiveTab(originTab);
-    setHelpView({ screen: 'draft', caseId, originTab });
-  }, []);
+  const handleExploreTourOffer = useCallback(() => {
+    const rec = bizviewCrossSellDecision.recommendation;
+    if (!rec) return;
+    if (rec.id === 'cyber_insurance') {
+      setCyberJourneyOrigin('grow_business');
+      setCyberReturnAskMode('closed');
+      setCyberSheetOpen(true);
+      return;
+    }
+    if (rec.id === 'vendor_payments' && activeConnectedContext) {
+      setConnectedSheetOpen(true);
+      return;
+    }
+    showNotice('Full journey for this option is not available here yet.');
+  }, [bizviewCrossSellDecision.recommendation, activeConnectedContext, showNotice]);
+
+  const handleDismissTourOffer = useCallback(() => {
+    setCyberDismissCount((prev) => prev + 1);
+    setCyberCooldownActive(true);
+    setTourStepIndex(3);
+    applyTourStep(3);
+  }, [applyTourStep]);
 
   // Lock body scroll and handle Escape cleanly (closing topmost overlay first)
   useEffect(() => {
@@ -1204,21 +1268,11 @@ export default function App() {
           onChangeNote={(nextNote) =>
             handleChangeSupportNote(helpView.caseId, nextNote)
           }
-          initialConfirmed={
-            isTourActive && activeTourStep?.id === 'support_handoff'
-              ? false
-              : issueWorkflow.requests[helpView.caseId].savedLocally
-          }
-          isTourPreview={isTourActive && activeTourStep?.id === 'support_handoff'}
-          onTourActionNotice={showNotice}
+          initialConfirmed={issueWorkflow.requests[helpView.caseId].savedLocally}
           onConfirmDraft={handleConfirmSupportDraft}
           onCloseLocalPreview={handleCloseLocalPreview}
           onOpenSavedRequests={() => setHelpView({ screen: 'requests' })}
           onBack={() => {
-            if (isTourActive) {
-              exitTour(false);
-              return;
-            }
             if (helpView.returnToRequests) {
               setHelpView({ screen: 'requests' });
               return;
@@ -1276,23 +1330,29 @@ export default function App() {
             setResolverCaseId(null);
             setAskMode('closed');
           }}
-          tourCompact={isTourActive && activeTourStep?.id === 'ask_vyapar'}
-          previewMessages={
-            isTourActive && activeTourStep?.id === 'ask_vyapar'
-              ? TOUR_ASK_VYAPAR_PREVIEW
-              : undefined
-          }
           resolverCaseId={resolverCaseId}
           resolverDraftConfirmed={
             resolverCaseId ? issueWorkflow.requests[resolverCaseId].savedLocally : false
           }
+          tourSuggestedPrompts={
+            isTourActive && tourViewMode === 'step' && !resolverCaseId
+              ? activeTourStep?.id === 'ask_hero'
+                ? TOUR_BIZVIEW_PROMPTS
+                : activeTourStep?.id === 'ask_anything'
+                  ? TOUR_GENERAL_PROMPTS
+                  : undefined
+              : undefined
+          }
+          tourTakeawayLine={
+            isTourActive && tourViewMode === 'step' && !resolverCaseId
+              ? activeTourStep?.id === 'ask_hero'
+                ? TOUR_BIZVIEW_TAKEAWAY
+                : activeTourStep?.id === 'ask_anything'
+                  ? TOUR_GENERAL_TAKEAWAY
+                  : undefined
+              : undefined
+          }
           onPrepareSupportRequest={(caseId) => {
-            if (isTourActive) {
-              showNotice(
-                'Support draft creation is paused during the guided tour — exit the tour to try it.'
-              );
-              return;
-            }
             openSupportDraft(
               caseId,
               caseId === 'case_a' ? 'transaction' : 'settlements'
@@ -1323,7 +1383,6 @@ export default function App() {
           personaId={closingPersonaId}
           schedule={closingSchedule}
           reviewedStaffIds={reviewedStaffIds}
-          tourCompact={isTourActive && activeTourStep?.id === 'daily_closing'}
           onToggleStaffReviewed={handleToggleStaffReviewed}
           onUpdateSchedule={setClosingSchedule}
           onSaveSchedule={handleSaveClosingSchedule}
@@ -1345,7 +1404,6 @@ export default function App() {
         <ConnectedContextSheet
           personaId={closingPersonaId}
           confirmedContext={activeConnectedContext}
-          tourCompact={isTourActive && activeTourStep?.id === 'connected_context'}
           onConfirmContext={handleConfirmConnectedContext}
           onDisconnectContext={handleDisconnectConnectedContext}
           onClose={() => setConnectedSheetOpen(false)}
@@ -1405,27 +1463,30 @@ export default function App() {
         />
       )}
 
-      {/* Guided tour overlay — single floating-card model */}
-      {isTourActive && activeTourStep && tourStepIndex !== null && (
+      {/* Guided tour overlay — warm five-step journey, optional offer interlude & closing HDFC welcome */}
+      {isTourActive && tourStepIndex !== null && (
         <GuidedTourOverlay
+          mode={tourViewMode}
           step={activeTourStep}
           stepIndex={tourStepIndex}
+          transitionKey={tourTransitionKey}
           currentScreenKey={activeScreen}
-          hasBottomNav={helpView.screen === 'closed'}
           askMode={askMode}
-          draftCaseId={helpView.screen === 'draft' ? helpView.caseId : 'case_a'}
+          helpScreen={helpView.screen}
           closingSheetOpen={closingSheetTab !== null}
+          offerRecommendation={
+            bizviewCrossSellDecision.allowed
+              ? bizviewCrossSellDecision.recommendation
+              : null
+          }
           isSubOverlayOpen={whatsappPreviewOpen || cyberSheetOpen}
           onBack={handleTourBack}
           onNext={handleTourNext}
-          onSkip={() => exitTour(false)}
-          onFinish={() => exitTour(true)}
-          onToggleClosingSummary={() =>
-            setClosingSheetTab((prev) => (prev ? null : 'summary'))
-          }
-          onSetAskMode={setAskMode}
-          onSelectDraftCase={handleSelectTourDraftCase}
-          isFirstVisitWelcome={isFirstVisitTour}
+          onSkip={exitTour}
+          onFinish={handleTourFinish}
+          onExploreOffer={handleExploreTourOffer}
+          onDismissOffer={handleDismissTourOffer}
+          onCompleteClosing={handleCompleteTourClosing}
         />
       )}
 

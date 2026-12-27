@@ -168,7 +168,7 @@ export function ConnectedContextSheet({
               Connected Business Context
             </h2>
             <p className="mt-0.5 text-[12px] text-[#5B6472]">
-              {persona.shortLabel} · No live integrations connected
+              {persona.shortLabel}
             </p>
           </div>
           <button
@@ -269,7 +269,7 @@ export function ConnectedContextSheet({
                       Preparing preview…
                     </p>
                     <p className="text-[12px] text-[#5B6472]">
-                      {soloDraft.fileName} (file contents aren&apos;t read automatically)
+                      {soloDraft.fileName}
                     </p>
                   </div>
                 </div>
@@ -310,7 +310,7 @@ export function ConnectedContextSheet({
                   </dl>
 
                   <p className="text-[11.5px] text-[#5B6472]">
-                    Separate from the existing ₹6,450 closing reminder — nothing is overwritten or sent to any bank.
+                    Separate from the ₹6,450 Daily Closing reminder.
                   </p>
 
                   <div className="flex flex-wrap gap-2">
@@ -413,8 +413,7 @@ export function ConnectedContextSheet({
                         connection preview
                       </p>
                       <p className="mt-0.5 text-[12px] text-[#5B6472]">
-                        Preview only — no credentials requested and no live
-                        accounting sync.
+                        No credentials are requested for this preview.
                       </p>
                     </div>
                   </div>
@@ -516,8 +515,7 @@ export function ConnectedContextSheet({
           <div className="flex items-start gap-2 rounded-[10px] border border-[#E2E6EE] bg-[#F5F7FA] p-3 text-[11.5px] leading-relaxed text-[#5B6472]">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={2} />
             <p>
-              Preview only — no live accounting sync, credentials, bank account
-              access, payment initiation, or credit recommendation is connected here.
+              Supplier information shown here is based on the selected sample file or information provided. It is not automatically synchronised with your accounting software.
             </p>
           </div>
         </div>

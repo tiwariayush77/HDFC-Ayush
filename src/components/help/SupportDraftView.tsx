@@ -11,8 +11,6 @@ interface SupportDraftViewProps {
   note?: string;
   onChangeNote?: (note: string) => void;
   initialConfirmed?: boolean;
-  isTourPreview?: boolean;
-  onTourActionNotice?: (message: string) => void;
   onConfirmDraft?: (caseId: SupportDraftCaseId) => void;
   onCloseLocalPreview?: (caseId: SupportCaseIdCompat) => void;
   onOpenSavedRequests?: () => void;
@@ -104,8 +102,6 @@ export function SupportDraftView({
   note,
   onChangeNote,
   initialConfirmed = false,
-  isTourPreview = false,
-  onTourActionNotice,
   onConfirmDraft,
   onCloseLocalPreview,
   onOpenSavedRequests,
@@ -129,12 +125,6 @@ export function SupportDraftView({
   }, [initialConfirmed, caseId]);
 
   const handleConfirm = () => {
-    if (isTourPreview) {
-      onTourActionNotice?.(
-        'Saving requests is paused during the guided tour — exit the tour to try it.'
-      );
-      return;
-    }
     setShowDemoStatus(true);
     onConfirmDraft?.(caseId);
   };
@@ -192,7 +182,10 @@ export function SupportDraftView({
               aria-label="Saved support request status"
               className="space-y-4"
             >
-              <div className="rounded-[14px] border border-[#E2D2B6] bg-[#FFFBF2] p-5">
+              <div
+                data-tour="support-draft-card"
+                className="scroll-mt-20 rounded-[14px] border border-[#E2D2B6] bg-[#FFFBF2] p-5"
+              >
                 <div className="flex items-start gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D9A75A] bg-white text-[#B45309]">
                     <Clock className="h-5 w-5" strokeWidth={2} />
@@ -353,7 +346,10 @@ export function SupportDraftView({
       </div>
 
       {/* Bottom Sticky Action */}
-      <footer className="sticky bottom-0 z-20 shrink-0 border-t border-[#E6EAF2] bg-[#F8F9FC] px-4 py-3.5 pb-safe">
+      <footer
+        data-tour-safe-bottom
+        className="sticky bottom-0 z-20 shrink-0 border-t border-[#E6EAF2] bg-[#F8F9FC] px-4 py-3.5 pb-safe"
+      >
         <div className="flex w-full flex-col gap-2">
           {showDemoStatus ? (
             <>

@@ -3,78 +3,124 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Maximize2,
-  Minimize2,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import type { SupportDraftCaseId } from '../help/SupportDraftView';
+import type { CrossSellRecommendation } from '../../data/recommendations';
 import { TOTAL_TOUR_STEPS, type TourStep } from '../../data/tourSteps';
 import type { AskVyaparMode } from '../../types/askVyapar';
+import { TourClosingScreen } from './TourClosingScreen';
+import { TourOfferInterludeCard } from './TourOfferInterludeCard';
+import { computeTourLayout, type TourLayoutResult } from './tourPositioning';
 
-interface SpotlightRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
+export type TourViewMode = 'step' | 'offer' | 'closing';
 
 interface GuidedTourOverlayProps {
-  step: TourStep;
+  mode: TourViewMode;
+  step: TourStep | null;
   stepIndex: number;
+  transitionKey: number;
   currentScreenKey: string;
-  hasBottomNav: boolean;
   askMode: AskVyaparMode;
-  draftCaseId: SupportDraftCaseId;
+  helpScreen: 'closed' | 'landing' | 'reports' | 'draft' | 'requests';
   closingSheetOpen: boolean;
+  offerRecommendation: CrossSellRecommendation | null;
   isSubOverlayOpen: boolean;
   onBack: () => void;
   onNext: () => void;
   onSkip: () => void;
   onFinish: () => void;
-  onToggleClosingSummary: () => void;
-  onSetAskMode: (mode: AskVyaparMode) => void;
-  onSelectDraftCase: (caseId: SupportDraftCaseId) => void;
-  isFirstVisitWelcome?: boolean;
+  onExploreOffer: () => void;
+  onDismissOffer: () => void;
+  onCompleteClosing: () => void;
 }
 
-const SPOTLIGHT_PADDING = 5;
-const PANEL_GAP = 10;
 const TOUR_AUDIO_SRC = '/assets/aistudio/hdfc_gitter_9a4aa2db.mp3';
 const TOUR_AUDIO_TARGET_VOLUME = 0.1;
 const TOUR_AUDIO_FADE_IN_MS = 600;
 const TOUR_AUDIO_FADE_OUT_MS = 280;
 const TOUR_AUDIO_FADE_STEP_MS = 40;
+const TARGET_READY_TIMEOUT_MS = 1200;
 
 type TourAudioStatus = 'idle' | 'playing' | 'muted' | 'blocked' | 'unavailable';
+type MeasureStatus = 'measuring' | 'ready' | 'fallback';
+
+function measureBottomChromeInset(viewportHeight: number): number {
+  const candidates = document.querySelectorAll(
+    '[data-tour-safe-bottom], nav[aria-label="Primary navigation"]'
+  );
+  let maxInset = 0;
+
+  candidates.forEach((node) => {
+    if (!(node instanceof HTMLElement)) return;
+    const style = window.getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      return;
+    }
+    const r = node.getBoundingClientRect();
+    if (r.height <= 0 || r.width <= 0) return;
+    if (r.bottom >= viewportHeight - 6 && r.top > viewportHeight * 0.5) {
+      maxInset = Math.max(maxInset, viewportHeight - r.top);
+    }
+  });
+
+  return Math.round(maxInset);
+}
+
+function isPinnedInFixedOverlay(el: HTMLElement): boolean {
+  let node: HTMLElement | null = el;
+  while (node && node !== document.body) {
+    const pos = window.getComputedStyle(node).position;
+    if (pos === 'fixed') return true;
+    node = node.parentElement;
+  }
+  return false;
+}
+
+function isTargetMostlyVisible(rect: DOMRect, viewportHeight: number, bottomInset: number): boolean {
+  const safeBottom = viewportHeight - Math.max(10, bottomInset);
+  const visibleTop = Math.max(8, rect.top);
+  const visibleBottom = Math.min(safeBottom, rect.bottom);
+  const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+  if (rect.height <= 0) return false;
+  return visibleHeight >= Math.min(rect.height * 0.85, (safeBottom - 8) * 0.75);
+}
 
 export function GuidedTourOverlay({
+  mode,
   step,
   stepIndex,
+  transitionKey,
   currentScreenKey,
-  hasBottomNav,
   askMode,
-  draftCaseId,
+  helpScreen,
   closingSheetOpen,
+  offerRecommendation,
   isSubOverlayOpen,
   onBack,
   onNext,
   onSkip,
   onFinish,
-  onToggleClosingSummary,
-  onSetAskMode,
-  onSelectDraftCase,
-  isFirstVisitWelcome = false,
+  onExploreOffer,
+  onDismissOffer,
+  onCompleteClosing,
 }: GuidedTourOverlayProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
   const userMutedRef = useRef(false);
   const audioUnavailableRef = useRef(false);
+  const targetObserverRef = useRef<ResizeObserver | null>(null);
+  const observedTargetRef = useRef<HTMLElement | null>(null);
+  const scrolledForKeyRef = useRef<string | null>(null);
+
   const [audioStatus, setAudioStatus] = useState<TourAudioStatus>('idle');
-  const [rect, setRect] = useState<SpotlightRect | null>(null);
-  const [placement, setPlacement] = useState<'top' | 'bottom'>('bottom');
+  const [measureStatus, setMeasureStatus] = useState<MeasureStatus>('measuring');
+  const [layout, setLayout] = useState<TourLayoutResult | null>(null);
 
   const clearFadeTimer = useCallback(() => {
     if (fadeTimerRef.current !== null) {
@@ -147,7 +193,7 @@ export function GuidedTourOverlay({
     }
   }, [fadeAudioTo]);
 
-  // Single-instance audio lifecycle tied strictly to tour mount/unmount
+  // Single-instance audio lifecycle tied strictly to tour mount/unmount (includes offer interlude & closing screen)
   useEffect(() => {
     if (typeof Audio === 'undefined') {
       audioUnavailableRef.current = true;
@@ -220,144 +266,232 @@ export function GuidedTourOverlay({
     onSkip();
   }, [stopAudioImmediately, onSkip]);
 
-  const handleFinishTour = useCallback(() => {
+  const handleCompleteClosing = useCallback(() => {
     stopAudioImmediately();
-    onFinish();
-  }, [stopAudioImmediately, onFinish]);
+    onCompleteClosing();
+  }, [stopAudioImmediately, onCompleteClosing]);
 
   const handleNextStep = useCallback(() => {
+    if (measureStatus === 'measuring') return;
     retryAudioIfBlocked();
     onNext();
-  }, [retryAudioIfBlocked, onNext]);
+  }, [measureStatus, retryAudioIfBlocked, onNext]);
+
+  const handleFinishStep = useCallback(() => {
+    if (measureStatus === 'measuring') return;
+    retryAudioIfBlocked();
+    // Keep audio playing gently into the warm closing welcome screen
+    onFinish();
+  }, [measureStatus, retryAudioIfBlocked, onFinish]);
 
   const handleBackStep = useCallback(() => {
+    if (mode === 'step' && measureStatus === 'measuring') return;
     retryAudioIfBlocked();
     onBack();
-  }, [retryAudioIfBlocked, onBack]);
+  }, [mode, measureStatus, retryAudioIfBlocked, onBack]);
 
-  const isFirst = stepIndex === 0;
-  const isLast = stepIndex === TOTAL_TOUR_STEPS - 1;
+  // Dynamic spotlight target follows the live interactive sub-state within each step
+  const effectiveSelector = (() => {
+    if (!step) return '';
+    if (step.id === 'daily_closing' && closingSheetOpen) {
+      return '[data-tour="daily-closing-sheet"]';
+    }
+    if ((step.id === 'ask_hero' || step.id === 'ask_anything') && askMode === 'full') {
+      return '[data-tour="ask-fullscreen-header"]';
+    }
+    if (step.id === 'support_listening') {
+      if (helpScreen === 'draft') {
+        return '[data-tour="support-draft-card"]';
+      }
+      if (askMode === 'half') {
+        return '[data-tour="contextual-resolver"]';
+      }
+      if (askMode === 'full') {
+        return '[data-tour="ask-fullscreen-header"]';
+      }
+    }
+    return step.targetSelector;
+  })();
 
-  const effectiveSelector =
-    step.id === 'daily_closing' && closingSheetOpen
-      ? '[data-tour="daily-closing-sheet"]'
-      : step.id === 'ask_vyapar' && askMode === 'full'
-        ? '[data-tour="ask-fullscreen-header"]'
-        : step.targetSelector;
+  const activeTransitionKey = `${transitionKey}:${mode}:${step?.id ?? 'none'}:${effectiveSelector}`;
 
-  const isSheetStep =
-    (step.id === 'daily_closing' && closingSheetOpen) ||
-    step.id === 'ask_vyapar' ||
-    step.id === 'connected_context';
+  const measureNaturalCardHeight = useCallback((): number => {
+    const headerH = headerRef.current?.offsetHeight ?? 40;
+    const bodyH = bodyRef.current?.scrollHeight ?? 90;
+    const footerH = footerRef.current?.offsetHeight ?? 48;
+    return headerH + bodyH + footerH + 8;
+  }, []);
 
-  // Auto-scroll target cleanly into view before spotlight & placement calculation
-  useEffect(() => {
-    if (isSubOverlayOpen || isSheetStep) return;
-    const target = document.querySelector(effectiveSelector);
-    if (!(target instanceof HTMLElement)) return;
-    const block: ScrollLogicalPosition =
-      step.id === 'support_handoff' || step.id === 'contextual_recommendations'
-        ? 'start'
-        : 'center';
-    target.scrollIntoView({ behavior: 'auto', block });
-  }, [step.id, effectiveSelector, isSubOverlayOpen, isSheetStep, draftCaseId]);
-
+  // Measurement-based positioning synced to real DOM target readiness (steps only)
   useLayoutEffect(() => {
-    if (isSubOverlayOpen) return;
-    let rafId = 0;
+    if (isSubOverlayOpen || mode !== 'step' || !step || !effectiveSelector) return;
 
-    const measure = () => {
-      const target = document.querySelector(effectiveSelector);
-      const panelHeight = panelRef.current?.getBoundingClientRect().height ?? 168;
+    let cancelled = false;
+    let rafId = 0;
+    let fallbackTimerId: number | null = null;
+    let readyConfirmed = false;
+
+    setMeasureStatus('measuring');
+    setLayout(null);
+    scrolledForKeyRef.current = null;
+
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+
+    const computeAndCommit = () => {
+      if (cancelled) return;
+
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const bottomSafe =
-        step.id === 'support_handoff' ? 84 : hasBottomNav ? 72 : 12;
+      const bottomInset = measureBottomChromeInset(vh);
+      const target = document.querySelector(effectiveSelector);
+      const naturalCardHeight = measureNaturalCardHeight();
+      const cardWidth = panelRef.current?.getBoundingClientRect().width ?? Math.min(406, vw - 20);
 
       if (!(target instanceof HTMLElement)) {
-        setRect(null);
-        setPlacement(step.preferredPlacement === 'top' ? 'top' : 'bottom');
+        if (readyConfirmed) {
+          setLayout(
+            computeTourLayout({
+              targetRect: null,
+              cardSize: { width: cardWidth, height: naturalCardHeight },
+              viewport: { width: vw, height: vh },
+              bottomInset,
+              preferredPlacement: step.preferredPlacement ?? 'auto',
+            })
+          );
+          setMeasureStatus('fallback');
+        }
         return;
       }
 
-      const r = target.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) {
-        setRect(null);
+      const rawRect = target.getBoundingClientRect();
+      if (rawRect.width <= 0 || rawRect.height <= 0) {
         return;
       }
 
-      const top = Math.max(4, r.top - SPOTLIGHT_PADDING);
-      const left = Math.max(4, r.left - SPOTLIGHT_PADDING);
-      const right = Math.min(vw - 4, r.right + SPOTLIGHT_PADDING);
-      const bottom = Math.min(vh - 4, r.bottom + SPOTLIGHT_PADDING);
+      if (observedTargetRef.current !== target) {
+        targetObserverRef.current?.disconnect();
+        if (typeof ResizeObserver !== 'undefined') {
+          const ro = new ResizeObserver(() => scheduleMeasure());
+          ro.observe(target);
+          targetObserverRef.current = ro;
+        }
+        observedTargetRef.current = target;
+      }
 
-      setRect({
-        top,
-        left,
-        width: Math.max(0, right - left),
-        height: Math.max(0, bottom - top),
+      if (
+        scrolledForKeyRef.current !== activeTransitionKey &&
+        !isPinnedInFixedOverlay(target) &&
+        !isTargetMostlyVisible(rawRect, vh, bottomInset)
+      ) {
+        scrolledForKeyRef.current = activeTransitionKey;
+        const block: ScrollLogicalPosition =
+          rawRect.height > vh * 0.55 ? 'start' : 'center';
+        target.scrollIntoView({ behavior: 'auto', block });
+        window.cancelAnimationFrame(rafId);
+        rafId = window.requestAnimationFrame(computeAndCommit);
+        return;
+      }
+
+      scrolledForKeyRef.current = activeTransitionKey;
+      const settledRect = target.getBoundingClientRect();
+      if (settledRect.width <= 0 || settledRect.height <= 0) {
+        return;
+      }
+
+      const nextLayout = computeTourLayout({
+        targetRect: {
+          top: settledRect.top,
+          left: settledRect.left,
+          width: settledRect.width,
+          height: settledRect.height,
+        },
+        cardSize: { width: cardWidth, height: naturalCardHeight },
+        viewport: { width: vw, height: vh },
+        bottomInset,
+        preferredPlacement: step.preferredPlacement ?? 'auto',
       });
 
-      if (step.id === 'ask_vyapar' && askMode === 'full') {
-        setPlacement('bottom');
-        return;
-      }
-      if (isSheetStep) {
-        setPlacement('top');
-        return;
-      }
-      if (step.id === 'support_handoff') {
-        setPlacement('bottom');
-        return;
+      if (fallbackTimerId !== null) {
+        window.clearTimeout(fallbackTimerId);
+        fallbackTimerId = null;
       }
 
-      const spaceAbove = r.top - 10;
-      const spaceBelow = vh - r.bottom - bottomSafe;
-      const needed = panelHeight + PANEL_GAP;
-
-      if (step.preferredPlacement === 'top' && spaceAbove >= needed) {
-        setPlacement('top');
-      } else if (step.preferredPlacement === 'bottom' && spaceBelow >= needed) {
-        setPlacement('bottom');
-      } else if (spaceBelow >= needed) {
-        setPlacement('bottom');
-      } else if (spaceAbove >= needed) {
-        setPlacement('top');
-      } else {
-        setPlacement(spaceBelow >= spaceAbove ? 'bottom' : 'top');
-      }
+      readyConfirmed = true;
+      setLayout(nextLayout);
+      setMeasureStatus('ready');
     };
 
     const scheduleMeasure = () => {
+      if (cancelled) return;
       window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(measure);
+      rafId = window.requestAnimationFrame(computeAndCommit);
     };
 
-    measure();
-    const timer1 = window.setTimeout(measure, 120);
-    const timer2 = window.setTimeout(measure, 340);
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => {
+            scheduleMeasure();
+          })
+        : null;
+    mutationObserver?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-tour', 'class', 'style'],
+    });
+
+    let cardObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      cardObserver = new ResizeObserver(() => scheduleMeasure());
+      if (bodyRef.current) cardObserver.observe(bodyRef.current);
+      if (panelRef.current) cardObserver.observe(panelRef.current);
+    }
 
     window.addEventListener('scroll', scheduleMeasure, { passive: true, capture: true });
     window.addEventListener('resize', scheduleMeasure);
 
+    fallbackTimerId = window.setTimeout(() => {
+      if (cancelled || readyConfirmed) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const bottomInset = measureBottomChromeInset(vh);
+      const naturalCardHeight = measureNaturalCardHeight();
+      setLayout(
+        computeTourLayout({
+          targetRect: null,
+          cardSize: { width: Math.min(406, vw - 20), height: naturalCardHeight },
+          viewport: { width: vw, height: vh },
+          bottomInset,
+          preferredPlacement: step.preferredPlacement ?? 'auto',
+        })
+      );
+      readyConfirmed = true;
+      setMeasureStatus('fallback');
+    }, TARGET_READY_TIMEOUT_MS);
+
+    scheduleMeasure();
+
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timer1);
-      window.clearTimeout(timer2);
+      if (fallbackTimerId !== null) window.clearTimeout(fallbackTimerId);
+      mutationObserver?.disconnect();
+      cardObserver?.disconnect();
+      targetObserverRef.current?.disconnect();
+      observedTargetRef.current = null;
       window.removeEventListener('scroll', scheduleMeasure, { capture: true });
       window.removeEventListener('resize', scheduleMeasure);
     };
   }, [
-    step.id,
+    mode,
+    step,
+    activeTransitionKey,
     effectiveSelector,
-    step.preferredPlacement,
     currentScreenKey,
-    askMode,
-    draftCaseId,
-    closingSheetOpen,
-    hasBottomNav,
-    isSheetStep,
     isSubOverlayOpen,
+    measureNaturalCardHeight,
   ]);
 
   useEffect(() => {
@@ -365,292 +499,254 @@ export function GuidedTourOverlay({
       if (isSubOverlayOpen) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
-        handleSkipTour();
+        if (mode === 'closing') {
+          handleCompleteClosing();
+        } else {
+          handleSkipTour();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [handleSkipTour, isSubOverlayOpen]);
+  }, [mode, handleCompleteClosing, handleSkipTour, isSubOverlayOpen]);
 
   if (isSubOverlayOpen) {
     return null;
   }
 
-  const bottomOffsetClass =
-    step.id === 'support_handoff'
-      ? 'bottom-[82px]'
-      : hasBottomNav
-        ? 'bottom-[70px] sm:bottom-[74px]'
-        : 'bottom-3';
+  // Dedicated warm closing welcome screen
+  if (mode === 'closing') {
+    return (
+      <TourClosingScreen
+        audioStatus={audioStatus}
+        onToggleAudio={handleToggleAudio}
+        onComplete={handleCompleteClosing}
+      />
+    );
+  }
 
-  const mobilePosClass = placement === 'top' ? 'top-2.5' : bottomOffsetClass;
+  // Optional single-offer interlude (only rendered when centralized engine marks eligible)
+  if (mode === 'offer' && offerRecommendation) {
+    return (
+      <TourOfferInterludeCard
+        recommendation={offerRecommendation}
+        audioStatus={audioStatus}
+        onToggleAudio={handleToggleAudio}
+        onExplore={() => {
+          retryAudioIfBlocked();
+          onExploreOffer();
+        }}
+        onNotNow={() => {
+          retryAudioIfBlocked();
+          onDismissOffer();
+        }}
+        onBack={handleBackStep}
+        onSkip={handleSkipTour}
+      />
+    );
+  }
+
+  if (!step) {
+    return null;
+  }
+
+  const isFirst = stepIndex === 0;
+  const isLast = stepIndex === TOTAL_TOUR_STEPS - 1;
+  const isReady = measureStatus !== 'measuring';
+  const spotlightRect = isReady ? layout?.spotlightRect ?? null : null;
+
+  const fallbackWidth =
+    typeof window !== 'undefined' ? Math.min(406, window.innerWidth - 20) : 340;
+
+  const panelInlineStyle: React.CSSProperties = layout
+    ? {
+        left: `${layout.cardLeft}px`,
+        top: `${layout.cardTop}px`,
+        width: `${layout.cardWidth}px`,
+        maxHeight: `${layout.cardMaxHeight}px`,
+      }
+    : {
+        left: '50%',
+        top: '50%',
+        width: `${fallbackWidth}px`,
+        maxHeight: 'calc(100vh - 24px)',
+        transform: 'translate(-50%, -50%)',
+        opacity: 0,
+      };
 
   return (
     <div
       className="pointer-events-none fixed inset-0 z-[70]"
       role="dialog"
       aria-modal="false"
+      aria-busy={!isReady}
       aria-label={`Guided tour: ${step.stepNumber} of ${TOTAL_TOUR_STEPS} — ${step.title}`}
     >
-      {/* Existing spotlight/highlight border with light non-obstructing dimming */}
-      {rect ? (
+      {/* Spotlight synced strictly to measured destination target */}
+      {spotlightRect ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed rounded-[14px] border-2 border-[#1349C5] transition-all duration-200 ease-out"
+          className="pointer-events-none fixed rounded-[14px] border-2 border-[#1349C5] transition-all duration-150 ease-out"
           style={{
-            top: rect.top,
-            left: rect.left,
-            width: rect.width,
-            height: rect.height,
-            boxShadow: isSheetStep
-              ? '0 0 0 3px rgba(19, 73, 197, 0.2)'
-              : '0 0 0 9999px rgba(10, 20, 42, 0.14), 0 0 0 3px rgba(19, 73, 197, 0.18)',
+            top: spotlightRect.top,
+            left: spotlightRect.left,
+            width: spotlightRect.width,
+            height: spotlightRect.height,
+            boxShadow:
+              '0 0 0 9999px rgba(10, 20, 42, 0.14), 0 0 0 3px rgba(19, 73, 197, 0.18)',
           }}
         />
       ) : null}
 
-      {/* Single floating explanation card — docked to right side on desktop so centered app column stays completely clear */}
+      {/* Compact warm floating card */}
       <div
         ref={panelRef}
-        className={`pointer-events-auto fixed inset-x-3 z-[80] mx-auto w-auto max-w-[406px] transition-all duration-200 lg:inset-x-auto lg:bottom-auto lg:right-5 lg:top-20 lg:mx-0 lg:w-[316px] ${mobilePosClass}`}
+        data-tour-placement={layout?.placement ?? 'measuring'}
+        data-tour-ready={isReady ? 'true' : 'false'}
+        style={panelInlineStyle}
+        className={`pointer-events-auto fixed z-[80] flex flex-col transition-opacity duration-150 ${
+          isReady ? 'opacity-100' : 'opacity-0'
+        }`}
       >
-        <div className="overflow-hidden rounded-[16px] border border-[#2C6BA8]/65 bg-gradient-to-br from-[#00315F] to-[#004C8F] text-white shadow-[0_16px_40px_rgba(0,25,52,0.44),0_2px_8px_rgba(0,49,95,0.3)]">
+        <div className="flex max-h-full min-h-0 flex-col overflow-hidden rounded-[16px] border border-[#2C6BA8]/65 bg-gradient-to-br from-[#00315F] to-[#004C8F] text-white shadow-[0_16px_40px_rgba(0,25,52,0.44),0_2px_8px_rgba(0,49,95,0.3)]">
           {/* Restrained HDFC red top accent bar */}
-          <div className="h-[3px] w-full bg-[#ED232A]" aria-hidden="true" />
+          <div className="h-[3px] w-full shrink-0 bg-[#ED232A]" aria-hidden="true" />
 
-          <div className="max-h-[46vh] overflow-y-auto px-3.5 py-2.5 lg:max-h-[calc(100vh-114px)] sm:px-4 sm:py-3">
-            {/* Header row: progress + audio toggle + close */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center rounded-full border border-white/22 bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">
-                  {step.stepNumber} of {TOTAL_TOUR_STEPS}
-                </span>
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  {Array.from({ length: TOTAL_TOUR_STEPS }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className={`h-1.5 rounded-full transition-all ${
-                        idx === stepIndex
-                          ? 'w-3.5 bg-[#ED232A]'
-                          : idx < stepIndex
-                            ? 'w-1.5 bg-[#E5EFF9]/80'
-                            : 'w-1.5 bg-white/28'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {audioStatus === 'blocked' ? (
-                  <button
-                    type="button"
-                    onClick={handleToggleAudio}
-                    aria-label="Tap to enable tour sound"
-                    title="Tap to enable tour sound"
-                    className="inline-flex h-6 items-center gap-1 rounded-full border border-white/28 bg-white/14 px-2 text-[10.5px] font-semibold text-white transition-colors hover:bg-white/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                  >
-                    <VolumeX className="h-3 w-3" strokeWidth={2.2} />
-                    <span>Sound</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleToggleAudio}
-                    disabled={audioStatus === 'unavailable'}
-                    aria-label={
-                      audioStatus === 'playing'
-                        ? 'Mute tour sound'
-                        : audioStatus === 'unavailable'
-                          ? 'Tour sound unavailable'
-                          : 'Enable tour sound'
-                    }
-                    title={
-                      audioStatus === 'playing'
-                        ? 'Sound on — tap to mute'
-                        : audioStatus === 'unavailable'
-                          ? 'Tour audio file unavailable (public/assets/aistudio/hdfc_gitter_9a4aa2db.mp3)'
-                          : 'Sound off — tap to enable'
-                    }
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#E5EFF9] transition-colors hover:bg-white/14 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                  >
-                    {audioStatus === 'playing' ? (
-                      <Volume2 className="h-3.5 w-3.5" strokeWidth={2.1} />
-                    ) : (
-                      <VolumeX className="h-3.5 w-3.5" strokeWidth={2.1} />
-                    )}
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleSkipTour}
-                  aria-label="Exit guided tour"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#E5EFF9] transition-colors hover:bg-white/14 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                >
-                  <X className="h-3.5 w-3.5" strokeWidth={2.2} />
-                </button>
+          {/* Header: step counter, progress dots, audio toggle, close */}
+          <div
+            ref={headerRef}
+            className="flex shrink-0 items-center justify-between gap-2 px-3.5 pt-2.5 pb-1.5"
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-white tabular-nums">
+                {step.stepNumber} of {TOTAL_TOUR_STEPS}
+              </span>
+              <div className="flex items-center gap-1" aria-hidden="true">
+                {Array.from({ length: TOTAL_TOUR_STEPS }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-1.5 rounded-full transition-all duration-150 ${
+                      idx === stepIndex
+                        ? 'w-3.5 bg-[#ED232A]'
+                        : idx < stepIndex
+                          ? 'w-1.5 bg-[#E5EFF9]/80'
+                          : 'w-1.5 bg-white/28'
+                    }`}
+                  />
+                ))}
               </div>
             </div>
 
-            {isFirstVisitWelcome && isFirst && (
-              <div className="mt-2.5 rounded-[10px] border border-white/16 bg-[#00254A]/65 px-3 py-2">
-                <p className="text-[12.5px] font-bold leading-snug text-white">
-                  Welcome to SmartHub Vyapar
-                </p>
-                <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[#E5EFF9]">
-                  Your business overview, payments, settlements and support — all in one place. Take a quick tour to explore how SmartHub Vyapar helps you manage your business.
-                </p>
-              </div>
-            )}
-
-            {/* Title & concise merchant-centred copy */}
-            <h3 className="mt-2 text-[14.5px] font-bold leading-snug tracking-[-0.01em] text-white">
-              {step.title}
-            </h3>
-            <p className="mt-0.5 text-[12.5px] font-medium leading-[1.42] text-[#E5EFF9]">
-              {step.body}
-            </p>
-
-            {step.safeguardNote && (
-              <p className="mt-1 text-[11px] font-medium leading-snug text-[#E5EFF9]/85">
-                {step.safeguardNote}
-              </p>
-            )}
-
-            {/* Contextual controls tied to the live underlying app screen */}
-            {step.id === 'daily_closing' && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="flex items-center gap-1">
+              {audioStatus === 'blocked' ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    retryAudioIfBlocked();
-                    onToggleClosingSummary();
-                  }}
-                  className={`inline-flex h-7 items-center rounded-[7px] border px-2.5 text-[11.5px] font-semibold transition-colors ${
-                    closingSheetOpen
-                      ? 'border-white/85 bg-white text-[#00315F]'
-                      : 'border-white/28 bg-white/10 text-white hover:bg-white/18'
-                  }`}
+                  onClick={handleToggleAudio}
+                  aria-label="Tap to enable tour sound"
+                  title="Tap to enable tour sound"
+                  className="inline-flex h-6 items-center gap-1 rounded-full border border-white/28 bg-white/14 px-2 text-[10.5px] font-semibold text-white transition-colors hover:bg-white/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
-                  {closingSheetOpen ? 'Hide closing summary' : 'Show closing summary'}
+                  <VolumeX className="h-3 w-3" strokeWidth={2.2} />
+                  <span>Sound</span>
                 </button>
-              </div>
-            )}
-
-            {step.id === 'ask_vyapar' && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    retryAudioIfBlocked();
-                    onSetAskMode(askMode === 'full' ? 'half' : 'full');
-                  }}
-                  className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-white/28 bg-white/10 px-2.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-white/18"
+                  onClick={handleToggleAudio}
+                  disabled={audioStatus === 'unavailable'}
+                  aria-label={
+                    audioStatus === 'playing'
+                      ? 'Mute tour sound'
+                      : audioStatus === 'unavailable'
+                        ? 'Tour sound unavailable'
+                        : 'Enable tour sound'
+                  }
+                  title={
+                    audioStatus === 'playing'
+                      ? 'Sound on — tap to mute'
+                      : audioStatus === 'unavailable'
+                        ? 'Tour audio file unavailable (public/assets/aistudio/hdfc_gitter_9a4aa2db.mp3)'
+                        : 'Sound off — tap to enable'
+                  }
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#E5EFF9] transition-colors hover:bg-white/14 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
-                  {askMode === 'full' ? (
-                    <>
-                      <Minimize2 className="h-3 w-3" strokeWidth={2} />
-                      <span>Back to half-sheet</span>
-                    </>
+                  {audioStatus === 'playing' ? (
+                    <Volume2 className="h-3.5 w-3.5" strokeWidth={2.1} />
                   ) : (
-                    <>
-                      <Maximize2 className="h-3 w-3" strokeWidth={2} />
-                      <span>Expand full screen</span>
-                    </>
+                    <VolumeX className="h-3.5 w-3.5" strokeWidth={2.1} />
                   )}
                 </button>
-              </div>
-            )}
+              )}
 
-            {step.id === 'contextual_resolver' && (
-              <p className="mt-1.5 text-[11px] font-medium leading-snug text-[#E5EFF9]/85">
-                Exit the tour anytime to tap this button and check the payment status in Ask Vyapar.
-              </p>
-            )}
-
-            {step.id === 'support_handoff' && (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      { id: 'case_a', label: 'UPI inquiry' },
-                      { id: 'case_b', label: 'Settlement inquiry' },
-                    ] as const
-                  ).map((item) => {
-                    const active = draftCaseId === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          retryAudioIfBlocked();
-                          onSelectDraftCase(item.id);
-                        }}
-                        className={`inline-flex h-7 items-center rounded-[7px] border px-2.5 text-[11.5px] font-semibold transition-colors ${
-                          active
-                            ? 'border-white/85 bg-white text-[#00315F]'
-                            : 'border-white/28 bg-white/10 text-white hover:bg-white/18'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <span className="text-[11px] font-medium text-[#E5EFF9]/85">
-                  Not sent to bank
-                </span>
-              </div>
-            )}
-
-            {step.id === 'connected_context' && (
-              <p className="mt-1.5 text-[11px] font-medium leading-snug text-[#E5EFF9]/85">
-                Preview supplier bills or ledger exports alongside your closing view — separate from bank totals.
-              </p>
-            )}
-
-            {/* Existing controls: Skip Tour · Back · Next / Finish */}
-            <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/15 pt-2">
               <button
                 type="button"
                 onClick={handleSkipTour}
-                className="rounded-md px-1.5 py-1 text-[12px] font-semibold text-[#E5EFF9] transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                aria-label="Exit guided tour"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#E5EFF9] transition-colors hover:bg-white/14 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
-                Skip Tour
+                <X className="h-3.5 w-3.5" strokeWidth={2.2} />
+              </button>
+            </div>
+          </div>
+
+          {/* Minimal body: short title + warm concise copy */}
+          <div
+            ref={bodyRef}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 pb-2.5"
+          >
+            <h3 className="text-[14.5px] font-bold leading-snug tracking-[-0.01em] text-white">
+              {step.title}
+            </h3>
+            <p className="mt-1 text-[12.5px] font-medium leading-[1.45] text-[#E5EFF9]">
+              {step.body}
+            </p>
+          </div>
+
+          {/* Sticky footer controls */}
+          <div
+            ref={footerRef}
+            className="flex shrink-0 items-center justify-between gap-2 border-t border-white/15 px-3.5 py-2.5"
+          >
+            <button
+              type="button"
+              onClick={handleSkipTour}
+              className="rounded-md px-1.5 py-1 text-[12px] font-semibold text-[#E5EFF9] transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            >
+              Skip Tour
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleBackStep}
+                disabled={isFirst || !isReady}
+                className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-white/30 bg-white/10 px-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/18 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              >
+                <ArrowLeft className="h-3 w-3" strokeWidth={2} />
+                <span>Back</span>
               </button>
 
-              <div className="flex items-center gap-1.5">
+              {isLast ? (
                 <button
                   type="button"
-                  onClick={handleBackStep}
-                  disabled={isFirst}
-                  className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-white/30 bg-white/10 px-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/18 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  onClick={handleFinishStep}
+                  disabled={!isReady}
+                  className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-white px-3.5 text-[12px] font-semibold text-[#00315F] transition-colors hover:bg-[#E5EFF9] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#004C8F]"
                 >
-                  <ArrowLeft className="h-3 w-3" strokeWidth={2} />
-                  <span>Back</span>
+                  <Check className="h-3.5 w-3.5" strokeWidth={2.2} />
+                  <span>Finish</span>
                 </button>
-
-                {isLast ? (
-                  <button
-                    type="button"
-                    onClick={handleFinishTour}
-                    className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-white px-3.5 text-[12px] font-semibold text-[#00315F] transition-colors hover:bg-[#E5EFF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#004C8F]"
-                  >
-                    <Check className="h-3.5 w-3.5" strokeWidth={2.2} />
-                    <span>Finish</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleNextStep}
-                    className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-white px-3.5 text-[12px] font-semibold text-[#00315F] transition-colors hover:bg-[#E5EFF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#004C8F]"
-                  >
-                    <span>Next</span>
-                    <ArrowRight className="h-3 w-3" strokeWidth={2} />
-                  </button>
-                )}
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  disabled={!isReady}
+                  className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-white px-3.5 text-[12px] font-semibold text-[#00315F] transition-colors hover:bg-[#E5EFF9] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#004C8F]"
+                >
+                  <span>Next</span>
+                  <ArrowRight className="h-3 w-3" strokeWidth={2} />
+                </button>
+              )}
             </div>
           </div>
         </div>

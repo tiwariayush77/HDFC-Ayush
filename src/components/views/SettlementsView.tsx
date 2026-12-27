@@ -13,17 +13,20 @@ import { CASE_B_SETTLEMENT } from '../../data/caseB';
 import { SettlementReconciliation } from '../settlements/SettlementReconciliation';
 
 interface SettlementsViewProps {
+  tourInspectOpen?: boolean;
   onOpenBizView: () => void;
   onOpenSupportDraft: () => void;
   onOpenResolver: () => void;
 }
 
 export function SettlementsView({
+  tourInspectOpen = false,
   onOpenBizView,
   onOpenSupportDraft,
   onOpenResolver,
 }: SettlementsViewProps) {
   const [inspectOpen, setInspectOpen] = useState(false);
+  const showDiscrepancy = inspectOpen || tourInspectOpen;
   const reconciliationRef = useRef<HTMLDivElement | null>(null);
 
   const handleInspect = () => {
@@ -185,29 +188,29 @@ export function SettlementsView({
 
         {/* Reusable Reconciliation Breakdown */}
         <div ref={reconciliationRef}>
-          <SettlementReconciliation highlighted={inspectOpen} />
+          <SettlementReconciliation highlighted={showDiscrepancy} />
         </div>
 
-        {inspectOpen && (
-          <div className="rounded-[14px] border border-[#D4E0F5] bg-[#F3F7FE] p-4">
-            <div className="flex items-start gap-2.5">
-              <Info className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#1349C5]" strokeWidth={1.9} />
-              <div className="text-[13px] leading-relaxed text-[#343B48] tabular-nums">
-                <p className="font-semibold text-[#1A1F2C]">
-                  Discrepancy inspection · {CASE_B_SETTLEMENT.reference}
-                </p>
-                <p className="mt-1">
-                  Only the {CASE_B_SETTLEMENT.unmatchedAmountFormatted} shortfall between expected net settlement (
-                  {CASE_B_SETTLEMENT.expectedNetSettlementFormatted}) and bank credit received (
-                  {CASE_B_SETTLEMENT.bankCreditReceivedFormatted}) is unmatched. The reason for this difference isn&apos;t confirmed yet.
-                </p>
+        {/* Contextual unmatched discrepancy & Ask Vyapar entry point */}
+        <div data-tour="settlement-discrepancy-focus" className="space-y-2.5">
+          {showDiscrepancy && (
+            <div className="rounded-[14px] border border-[#D4E0F5] bg-[#F3F7FE] p-4">
+              <div className="flex items-start gap-2.5">
+                <Info className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#1349C5]" strokeWidth={1.9} />
+                <div className="text-[13px] leading-relaxed text-[#343B48] tabular-nums">
+                  <p className="font-semibold text-[#1A1F2C]">
+                    Discrepancy inspection · {CASE_B_SETTLEMENT.reference}
+                  </p>
+                  <p className="mt-1">
+                    Only the {CASE_B_SETTLEMENT.unmatchedAmountFormatted} shortfall between expected net settlement (
+                    {CASE_B_SETTLEMENT.expectedNetSettlementFormatted}) and bank credit received (
+                    {CASE_B_SETTLEMENT.bankCreditReceivedFormatted}) is unmatched. The reason for this difference isn&apos;t confirmed yet.
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Contextual Actions */}
-        <div className="space-y-2.5">
           <button
             type="button"
             onClick={onOpenResolver}
@@ -216,6 +219,10 @@ export function SettlementsView({
             <Sparkles className="h-[17px] w-[17px]" strokeWidth={2} />
             <span>Understand settlement details (Ask Vyapar)</span>
           </button>
+        </div>
+
+        {/* Secondary Contextual Actions */}
+        <div className="space-y-2.5">
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button

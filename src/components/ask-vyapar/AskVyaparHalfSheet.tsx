@@ -44,6 +44,8 @@ interface AskVyaparHalfSheetProps {
   resolverCaseId?: ResolverCaseId | null;
   resolverDraftConfirmed?: boolean;
   onPrepareSupportRequest?: (caseId: ResolverCaseId) => void;
+  tourSuggestedPrompts?: readonly string[];
+  tourTakeawayLine?: string;
 }
 
 /**
@@ -66,6 +68,8 @@ export function AskVyaparHalfSheet({
   resolverCaseId = null,
   resolverDraftConfirmed = false,
   onPrepareSupportRequest,
+  tourSuggestedPrompts,
+  tourTakeawayLine,
 }: AskVyaparHalfSheetProps) {
   const [input, setInput] = useState('');
   const [showPreviousList, setShowPreviousList] = useState(false);
@@ -217,6 +221,13 @@ export function AskVyaparHalfSheet({
             />
           )}
 
+          {/* Subtle onboarding takeaway after the merchant taps a real question */}
+          {tourTakeawayLine && displayedMessages.length > 0 && !isViewingPrevious && (
+            <p className="rounded-[10px] border border-[#D4E0F5] bg-[#F3F7FE] px-3 py-2 text-[12px] font-medium leading-[1.4] text-[#082468]">
+              {tourTakeawayLine}
+            </p>
+          )}
+
           {/* Suggested prompts for the active screen (shown when on current screen) */}
           {!isViewingPrevious && (
             <div>
@@ -224,7 +235,10 @@ export function AskVyaparHalfSheet({
                 Suggested for {context.screenLabel}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {context.suggestedPrompts.map((prompt) => (
+                {(tourSuggestedPrompts && tourSuggestedPrompts.length > 0
+                  ? tourSuggestedPrompts
+                  : context.suggestedPrompts
+                ).map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
