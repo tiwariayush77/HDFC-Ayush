@@ -1,0 +1,6 @@
+{
+  "name": "HDFC SmartHub Vyapar",
+  "description": "Mobile-first responsive merchant experience prototype based on HDFC Bank SmartHub Vyapar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
