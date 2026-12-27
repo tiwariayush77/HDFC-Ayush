@@ -66,7 +66,17 @@ export interface StorageLike {
   removeItem: (key: string) => void;
 }
 
-const VALID_LANGUAGES = new Set<ClosingLanguage>(['en', 'hi', 'ta']);
+const VALID_LANGUAGES = new Set<ClosingLanguage>([
+  'en',
+  'bn',
+  'gu',
+  'hi',
+  'kn',
+  'ml',
+  'mr',
+  'pa',
+  'ta',
+]);
 const VALID_SCENARIOS = new Set<CrossSellDemoScenarioId>(
   CROSS_SELL_DEMO_SCENARIOS.map((s) => s.id)
 );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { HDFC_LOGO_SRC } from '../../types/shell';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { LanguageSelector } from '../shell/LanguageSelector';
 
 interface TourOpeningScreenProps {
   /** Fired exactly once when the ~3s launch sequence completes or Skip Intro is clicked */
@@ -80,6 +81,11 @@ export function TourOpeningScreen({ onComplete }: TourOpeningScreenProps) {
       <div className="relative mx-auto flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-gradient-to-b from-[#002850] via-[#00315F] to-[#004C8F] text-white sm:h-auto sm:min-h-[600px] sm:rounded-[24px] sm:border sm:border-white/16 sm:shadow-[0_24px_64px_rgba(0,18,42,0.55)]">
         {/* Restrained HDFC red top accent bar */}
         <div className="h-[4px] w-full shrink-0 bg-[#ED232A]" aria-hidden="true" />
+
+        {/* Language switcher on opening screen */}
+        <div className="relative z-20 flex items-center justify-end px-5 pt-4">
+          <LanguageSelector variant="onGlass" />
+        </div>
 
         {/* Subtle blue & red ambient graphic accents — calm, never flashy */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">

@@ -57,11 +57,11 @@ import type {
   AskVyaparMessage,
   AskVyaparMode,
 } from './types/askVyapar';
-import { SHELL_NAV_ITEMS, type NavTabId } from './types/shell';
+import type { NavTabId } from './types/shell';
 import {
+  getLocalizedScreenLabel,
   getScreenAssistantContext,
   resolveAskVyaparQuery,
-  SCREEN_LABELS,
 } from './utils/askVyaparEngine';
 import {
   buildCrossSellInputFromScenario,
@@ -116,7 +116,7 @@ interface TourRestoreSnapshot {
 }
 
 export default function App() {
-  const { language } = useLanguage();
+  const { language, t, ext } = useLanguage();
   const initialPersistedRef = useRef(loadPersistedAppState());
   const initialPersisted = initialPersistedRef.current;
 
@@ -289,13 +289,13 @@ export default function App() {
       const lastUser = [...list].reverse().find((m) => m.role === 'user');
       entries.push({
         contextId,
-        screenLabel: SCREEN_LABELS[contextId],
+        screenLabel: getLocalizedScreenLabel(contextId, language),
         messageCount: list.length,
-        lastUserPrompt: lastUser?.text ?? 'Conversation',
+        lastUserPrompt: lastUser?.text ?? ext.notices.conversationHeading,
       });
     }
     return entries;
-  }, [conversationsByContext, activeScreen]);
+  }, [conversationsByContext, activeScreen, language, ext.notices.conversationHeading]);
 
   // Central cross-selling evaluation — single source of truth across app and Ask Vyapar
   const activeConnectedContext =
@@ -387,8 +387,8 @@ export default function App() {
     setCyberCooldownActive(false);
     setCyberDismissCount(0);
     setCyberImpressionCount(0);
-    showNotice('Recommendations reset.');
-  }, [showNotice]);
+    showNotice(ext.notices.crossSellReset);
+  }, [showNotice, ext.notices.crossSellReset]);
 
   const handleResetAllSavedData = useCallback(() => {
     clearPersistedAppState();
@@ -417,8 +417,8 @@ export default function App() {
     setTourStepIndex(null);
     setTourViewMode('step');
     setWelcomeTourSeen(defaults.welcomeTourSeen);
-    showNotice('Saved session data reset to defaults.');
-  }, [showNotice]);
+    showNotice(ext.notices.dataResetDone);
+  }, [showNotice, ext.notices.dataResetDone]);
 
   // Opening an unconfirmed draft marks it as being prepared WITHOUT saving
   // or latching unresolved promotion suppression.
@@ -501,9 +501,9 @@ export default function App() {
   const handleConfirmSupportDraft = useCallback(
     (caseId: SupportDraftCaseId) => {
       setIssueWorkflow((prev) => saveLocalSupportRequest(prev, caseId));
-      showNotice('Request saved — not submitted to HDFC Bank yet.');
+      showNotice(ext.notices.supportSavedLocal);
     },
-    [showNotice]
+    [showNotice, ext.notices.supportSavedLocal]
   );
 
   const handleCloseLocalPreview = useCallback(
@@ -518,11 +518,9 @@ export default function App() {
         }
         return next;
       });
-      showNotice(
-        'Saved request closed. Payment or settlement status was not changed.'
-      );
+      showNotice(ext.notices.supportClosedLocal);
     },
-    [showNotice]
+    [showNotice, ext.notices.supportClosedLocal]
   );
 
   const isTourActive = tourStepIndex !== null;
@@ -560,11 +558,9 @@ export default function App() {
         ...prev,
         [context.personaId]: context,
       }));
-      showNotice(
-        `${context.supplierName} (${context.amountFormatted}) saved to Connected Business Context.`
-      );
+      showNotice(ext.notices.supplierAdded);
     },
-    [showNotice]
+    [showNotice, ext.notices.supplierAdded]
   );
 
   const handleDisconnectConnectedContext = useCallback(() => {
@@ -573,22 +569,21 @@ export default function App() {
       delete next[closingPersonaId];
       return next;
     });
-    showNotice('Supplier source disconnected.');
-  }, [closingPersonaId, showNotice]);
+    showNotice(ext.notices.supplierRemoved);
+  }, [closingPersonaId, showNotice, ext.notices.supplierRemoved]);
 
   const handleToggleStaffReviewed = useCallback((staffId: string) => {
     setReviewedStaffIds((prev) => ({ ...prev, [staffId]: !prev[staffId] }));
   }, []);
 
   const handleSaveClosingSchedule = useCallback(() => {
+    const formatted = formatTime12Hour(closingSchedule.timeValue);
     setClosingSchedule((prev) => ({
       ...prev,
-      savedLabel: formatTime12Hour(prev.timeValue),
+      savedLabel: formatted,
     }));
-    showNotice(
-      `Closing reminder saved for ${formatTime12Hour(closingSchedule.timeValue)}. WhatsApp delivery is not connected yet.`
-    );
-  }, [closingSchedule.timeValue, showNotice]);
+    showNotice(ext.notices.closingSaved.replace('{time}', formatted));
+  }, [closingSchedule.timeValue, showNotice, ext.notices.closingSaved]);
 
   const handleOpenClosingFromWhatsApp = useCallback(() => {
     setWhatsappPreviewOpen(false);
@@ -645,7 +640,9 @@ export default function App() {
 
   const startTour = useCallback(() => {
     if (hasOverlay || activeTab !== 'bizview') {
-      showNotice('Return to BizView to start the quick tour.');
+      showNotice(
+        ext.notices.returnTo.replace('{screen}', getLocalizedScreenLabel('bizview', language))
+      );
       return;
     }
     tourSnapshotRef.current = {
@@ -692,6 +689,8 @@ export default function App() {
     applyTourStep,
     showNotice,
     startTourAudioOnGesture,
+    ext.notices.returnTo,
+    language,
   ]);
 
   const exitTour = useCallback(() => {
@@ -933,7 +932,10 @@ export default function App() {
   );
 
   const handleAskAboutInsuranceFromHelp = useCallback(() => {
-    const query = 'Tell me about Cyber Insurance and Dukandar Suraksha';
+    const query =
+      language === 'en'
+        ? 'Tell me about Cyber Insurance and Dukandar Suraksha'
+        : `${ext.recommendations.cyber_insurance.title} & ${ext.recommendations.dukandar_suraksha.title}`;
     const targetContext: ActiveScreenContextId = 'help_landing';
     const existing = conversationsByContext[targetContext] ?? [];
     const resolved = resolveAskVyaparQuery(
@@ -978,45 +980,36 @@ export default function App() {
     crossSellDecision,
     activeConnectedContext,
     closingPersonaId,
+    language,
+    ext.recommendations.cyber_insurance.title,
+    ext.recommendations.dukandar_suraksha.title,
   ]);
 
   const handleAskAction = useCallback(
     (actionId: AskVyaparActionId) => {
       switch (actionId) {
         case 'download_transaction_report_csv': {
-          const result = triggerTransactionReportDownload();
-          showNotice(
-            `Downloaded ${result.filename} — sample summary only, not an official bank statement.`
-          );
+          triggerTransactionReportDownload();
+          showNotice(ext.notices.reportDownloaded);
           break;
         }
         case 'download_settlement_report':
-          showNotice(
-            'Settlement report download is not available here yet.'
-          );
+          showNotice(ext.reportsArticle.unavailableBody);
           break;
         case 'open_cyber_insurance':
           openCyberInsuranceJourney('ask_vyapar');
           break;
         case 'explore_pos_info':
-          showNotice(
-            'POS pricing, fees, and eligibility are not available here yet.'
-          );
+          showNotice(ext.helpExt.unavailableNotice);
           break;
         case 'explore_soundbox_info':
-          showNotice(
-            'Soundbox pricing and availability are not available here yet.'
-          );
+          showNotice(ext.helpExt.unavailableNotice);
           break;
         case 'explore_sms_pay_info':
-          showNotice(
-            'SMS Pay link creation, charges, and activation status are not available here yet.'
-          );
+          showNotice(ext.helpExt.unavailableNotice);
           break;
         case 'explore_overdraft_info':
-          showNotice(
-            'Dukandar Overdraft rates, limits, and eligibility are not available here yet.'
-          );
+          showNotice(ext.helpExt.unavailableNotice);
           break;
         case 'explore_vendor_payments':
         case 'open_connected_context':
@@ -1064,12 +1057,21 @@ export default function App() {
           break;
       }
     },
-    [activeTab, helpView.screen, openCyberInsuranceJourney, openSupportDraft, showNotice]
+    [
+      activeTab,
+      helpView.screen,
+      openCyberInsuranceJourney,
+      openSupportDraft,
+      showNotice,
+      ext.notices.reportDownloaded,
+      ext.reportsArticle.unavailableBody,
+      ext.helpExt.unavailableNotice,
+    ]
   );
 
   const getOriginTabLabel = (tabId: NavTabId) => {
-    const label = SHELL_NAV_ITEMS.find((entry) => entry.id === tabId)?.label ?? 'BizView';
-    return `Return to ${label}`;
+    const label = getLocalizedScreenLabel(tabId, language);
+    return ext.notices.returnTo.replace('{screen}', label);
   };
 
   const renderContent = () => {
@@ -1138,7 +1140,7 @@ export default function App() {
         onSelectTab={setActiveTab}
         onHelpClick={() => setHelpView({ screen: 'landing' })}
         onNotificationsClick={() => setNotificationsOpen(true)}
-        onPreviousDateClick={() => showNotice('Only Today, 22 Dec 2026 baseline data is loaded on BizView.')}
+        onPreviousDateClick={() => showNotice(t.placeholders.noLiveActions)}
         onAskVyaparClick={openAskVyapar}
         noticeMessage={!hasOverlay ? noticeMessage : null}
       >
@@ -1193,7 +1195,7 @@ export default function App() {
           caseId={helpView.caseId}
           returnLabel={
             helpView.returnToRequests
-              ? 'Return to Requests'
+              ? ext.notices.returnTo.replace('{screen}', ext.notices.openRequestsLabel)
               : getOriginTabLabel(helpView.originTab)
           }
           note={issueWorkflow.requests[helpView.caseId].note}
@@ -1271,7 +1273,13 @@ export default function App() {
             tourViewMode === 'step' &&
             !resolverCaseId &&
             activeTourStep?.id === 'ask_anything'
-              ? TOUR_GENERAL_PROMPTS
+              ? language === 'en'
+                ? TOUR_GENERAL_PROMPTS
+                : [
+                    t.askVyapar.suggestions.pendingPayments,
+                    t.askVyapar.suggestions.explainSettlement,
+                    t.askVyapar.suggestions.summariseCollections,
+                  ]
               : undefined
           }
           tourTakeawayLine={
@@ -1279,7 +1287,9 @@ export default function App() {
             tourViewMode === 'step' &&
             !resolverCaseId &&
             activeTourStep?.id === 'ask_anything'
-              ? TOUR_GENERAL_TAKEAWAY
+              ? language === 'en'
+                ? TOUR_GENERAL_TAKEAWAY
+                : t.tour.steps.ask_anything.body
               : undefined
           }
           onPrepareSupportRequest={(caseId) => {

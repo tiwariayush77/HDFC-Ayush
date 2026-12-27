@@ -35,13 +35,12 @@ export function BizViewBandThree({
   onResolveIssue,
   onActionNotice,
 }: BizViewBandThreeProps) {
-  const { t } = useLanguage();
+  const { t, ext } = useLanguage();
   const recommendation = crossSellDecision.recommendation;
+  const localizedRec = recommendation ? ext.recommendations[recommendation.id] : null;
   const isCyber = recommendation?.id === 'cyber_insurance';
-  const suppressedPendingOnly =
-    (caseAUnresolved || scenarioId === 'case_a_unresolved') &&
-    !caseBUnresolved &&
-    scenarioId !== 'case_b_unresolved';
+  const suppressionKey = crossSellDecision.suppressionDisplayKey ?? 'no_eligible_offer';
+  const suppressionCopy = ext.suppression[suppressionKey];
 
   return (
     <section
@@ -56,7 +55,7 @@ export function BizViewBandThree({
             {t.bizview.growYourBusiness}
           </h2>
 
-          {crossSellDecision.allowed && recommendation ? (
+          {crossSellDecision.allowed && recommendation && localizedRec ? (
             <div className="mt-3">
               {/* Single eligible contextual recommendation */}
               <article className="flex flex-col justify-between rounded-[14px] border border-[#DCE5F5] bg-[#F4F6FA] p-4">
@@ -70,13 +69,13 @@ export function BizViewBandThree({
 
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-medium text-[#5B6472]">
-                      {isCyber ? t.bizview.cyberBadge : recommendation.badgeLabel}
+                      {localizedRec.badgeLabel}
                     </p>
                     <h3 className="mt-0.5 text-[16.5px] font-semibold leading-snug text-[#1A1F2C]">
-                      {recommendation.title}
+                      {localizedRec.title}
                     </h3>
                     <p className="mt-1 text-[13px] leading-relaxed text-[#343B48]">
-                      {isCyber ? t.bizview.cyberDesc : recommendation.observedDescription}
+                      {localizedRec.observedDescription}
                     </p>
                   </div>
                 </div>
@@ -94,7 +93,7 @@ export function BizViewBandThree({
                     <span className="font-semibold text-[#1A1F2C]">
                       {t.bizview.whyThisAppears}
                     </span>
-                    {isCyber ? t.bizview.cyberRelevance : recommendation.relevanceLabel}
+                    {localizedRec.relevanceLabel}
                   </p>
                 </div>
 
@@ -115,7 +114,7 @@ export function BizViewBandThree({
                       onClick={onOpenCyberInsurance}
                       className="inline-flex h-10 items-center justify-center rounded-[8px] bg-[#1349C5] px-4 text-[13px] font-semibold text-white transition-colors duration-150 hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
                     >
-                      {t.bizview.cyberCta}
+                      {localizedRec.ctaLabel}
                     </button>
                   ) : (
                     <span className="text-[12px] font-medium text-[#5B6472]">
@@ -123,21 +122,19 @@ export function BizViewBandThree({
                     </span>
                   )}
                   <span className="text-[11.5px] text-[#5B6472]">
-                    {isCyber ? t.bizview.cyberNextHint : recommendation.nextActionHint}
+                    {localizedRec.nextActionHint}
                   </span>
                 </div>
               </article>
             </div>
           ) : (
-            /* Suppressed state — calm priority shift toward unresolved issue */
-            <div className="mt-3 space-y-2 rounded-[14px] border border-[#E6EAF2] bg-[#F4F6FA] p-4">
+            /* Suppressed state — calm, reason-specific merchant copy from single decision key */
+            <div className="mt-3 space-y-2.5 rounded-[14px] border border-[#E6EAF2] bg-[#F4F6FA] p-4">
               <p className="text-[14.5px] font-semibold text-[#1A1F2C]">
-                {t.bizview.recommendationsPaused}
+                {suppressionCopy.heading}
               </p>
               <p className="text-[13px] leading-relaxed text-[#343B48]">
-                {suppressedPendingOnly
-                  ? t.bizview.suppressedPendingNotice
-                  : crossSellDecision.statusSummary}
+                {suppressionCopy.body}
               </p>
               {onResolveIssue &&
                 (caseAUnresolved ||
@@ -165,9 +162,6 @@ export function BizViewBandThree({
                     )}
                   </div>
                 )}
-              <p className="text-[11.5px] text-[#7B8494]">
-                {t.bizview.promoHiddenNote}
-              </p>
             </div>
           )}
         </div>

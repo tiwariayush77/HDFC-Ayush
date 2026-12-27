@@ -230,16 +230,16 @@ export const EN_TRANSLATIONS: TranslationBundle = {
     replies: {
       pendingTitle: 'Pending payment summary',
       pendingBody:
-        'A ₹150.00 UPI payment (UPI-CASE-A-001) is still awaiting final acquirer confirmation. Separate from 22 Dec BizView total (₹4,078.00).',
+        'A ₹150.00 UPI payment (UPI-CASE-A-001) is still awaiting final acquirer confirmation. Separate from the 22 Dec BizView total (₹11,58,754.00).',
       settlementTitle: 'Settlement breakdown',
       settlementBody:
-        'On BizView (22 Dec 2026): Sales ₹4,078.00 minus deductions ₹12.98 equals ₹4,065.02 settled. Pending settlement: ₹0.00.',
+        'On BizView (22 Dec 2026): Sales ₹11,58,754.00 minus deductions ₹0 equals ₹11,58,754.00 settled. Pending settlement: ₹0.',
       collectionsTitle: "Today's collections",
       collectionsBody:
-        '22 Dec 2026 recorded 10 transactions totalling ₹4,078.00, with ₹4,065.02 settled after ₹12.98 in deductions.',
+        '22 Dec 2026 recorded 47 transactions totalling ₹11.58L (₹11,58,754.00), with ₹0 in deductions.',
       compareTitle: 'Comparison with yesterday',
       compareBody:
-        'Day-on-day comparison is unavailable here because only the 22 Dec 2026 summary (₹4,078.00 across 10 transactions) is loaded.',
+        "Today's sales (22 Dec 2026) are ₹11.58L across 47 transactions — ₹3.08L below yesterday's ₹14.66L (about 21% lower).",
       fraudTitle: 'Online payment protection',
       fraudBody:
         'Always verify settlement confirmation in SmartHub Vyapar before handing over goods. You can also explore optional Cyber Insurance cover under Grow your business.',

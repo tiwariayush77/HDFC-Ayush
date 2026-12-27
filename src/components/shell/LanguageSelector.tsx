@@ -63,14 +63,14 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
       {isOpen && (
         <>
           <div
-            className="fixed inset-0 z-50 bg-slate-950/25"
+            className="fixed inset-0 z-[105] bg-slate-950/25"
             aria-hidden="true"
             onClick={() => setIsOpen(false)}
           />
           <div
             role="listbox"
             aria-label={t.header.languageMenuTitle}
-            className="fixed right-3 top-14 z-[60] w-[240px] max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white text-[#0F172A] shadow-xl sm:absolute sm:right-0 sm:top-full sm:mt-2"
+            className="fixed right-3 top-14 z-[110] w-[240px] max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white text-[#0F172A] shadow-xl sm:absolute sm:right-0 sm:top-full sm:mt-2"
           >
             <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
               <div className="flex items-center gap-2">

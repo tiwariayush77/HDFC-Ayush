@@ -1,4 +1,5 @@
 import { ArrowUpRight, Info, MessageSquare, X } from 'lucide-react';
+import { useLanguage } from '../../i18n/LanguageContext';
 import {
   CLOSING_PERSONAS,
   formatTime12Hour,
@@ -24,6 +25,8 @@ export function WhatsAppNotificationPreview({
   onOpenClosingSummary,
   onClose,
 }: WhatsAppNotificationPreviewProps) {
+  const { t, ext } = useLanguage();
+  const w = ext.closingExt.whatsapp;
   const persona = CLOSING_PERSONAS[personaId];
 
   return (
@@ -31,11 +34,11 @@ export function WhatsAppNotificationPreview({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="WhatsApp closing notification preview"
+      aria-label={w.headerSubtitle}
     >
       <button
         type="button"
-        aria-label="Close notification preview"
+        aria-label={t.common.close}
         onClick={onClose}
         className="fixed inset-0 bg-black/50 transition-opacity duration-200"
       />
@@ -44,19 +47,19 @@ export function WhatsAppNotificationPreview({
         {/* Explicit prototype banner */}
         <div className="flex items-center justify-between gap-2 bg-[#1A1F2C] px-4 py-2 text-[11.5px] font-medium text-white">
           <span className="truncate">
-            Message preview · Not sent via WhatsApp
+            {w.previewBadge} · {w.headerSubtitle}
           </span>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close preview"
+            aria-label={t.common.close}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/15 hover:text-white"
           >
             <X className="h-4 w-4" strokeWidth={2} />
           </button>
         </div>
 
-        {/* Simulated message header (no verified sender checkmark badge) */}
+        {/* Simulated message header */}
         <div className="flex items-center gap-3 border-b border-[#0A4E44]/15 bg-[#075E54] px-4 py-3 text-white">
           <span
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
@@ -66,10 +69,10 @@ export function WhatsAppNotificationPreview({
           </span>
           <div className="min-w-0 leading-tight">
             <p className="truncate text-[14px] font-semibold">
-              HDFC SmartHub Vyapar
+              {w.headerTitle}
             </p>
             <p className="truncate text-[11px] text-white/80">
-              Preview only · Not sent by bank
+              {w.languageBadgePrefix}: {ext.closingExt.languages[schedule.language]}
             </p>
           </div>
         </div>
@@ -82,11 +85,11 @@ export function WhatsAppNotificationPreview({
             </p>
             {persona.supplierReminder && (
               <p className="mt-2 border-t border-[#EDF0F5] pt-2 text-[12px] text-[#5B6472] tabular-nums">
-                Optional reminder: Supplier bill due {persona.supplierReminder.amountFormatted}.
+                {w.supplierLine}: {persona.supplierReminder.amountFormatted}.
               </p>
             )}
             <p className="mt-2 text-right text-[10.5px] text-[#7B8494] tabular-nums">
-              Scheduled preview · {formatTime12Hour(schedule.timeValue)}
+              {w.previewBadge} · {formatTime12Hour(schedule.timeValue)}
             </p>
 
             <button
@@ -94,17 +97,14 @@ export function WhatsAppNotificationPreview({
               onClick={onOpenClosingSummary}
               className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-[8px] border border-[#075E54]/25 bg-[#F2FAF7] px-3 text-[12.5px] font-semibold text-[#075E54] transition-colors hover:bg-[#E4F4EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#075E54]/40"
             >
-              <span>Open closing summary in SmartHub Vyapar</span>
+              <span>{t.closing.viewSummaryCta}</span>
               <ArrowUpRight className="h-4 w-4 shrink-0" strokeWidth={2} />
             </button>
           </div>
 
           <div className="flex items-start gap-2 rounded-[10px] bg-white/80 p-2.5 text-[11.5px] leading-relaxed text-[#5B6472]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1349C5]" strokeWidth={2} />
-            <p>
-              This is a preview of how the closing reminder looks. WhatsApp
-              delivery is not connected yet.
-            </p>
+            <p>{w.notConnectedDisclosure}</p>
           </div>
         </div>
       </div>

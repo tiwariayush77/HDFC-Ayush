@@ -13,15 +13,9 @@ import {
 } from 'lucide-react';
 import {
   BUSINESS_CATEGORY_OPTIONS,
-  COVER_PROTECTION_AREAS,
   CYBER_JOURNEY_STEPS,
   createDefaultBusinessDraft,
-  getOriginLabel,
   INITIAL_CYBER_BUSINESS_DETAILS,
-  NEXT_STEPS_IN_LIVE_JOURNEY,
-  PARTNER_HANDOFF_DISCLOSURE,
-  PUBLIC_PLAN_HIGHLIGHTS,
-  SIMULATED_HANDOFF_STEPS,
   SUPPORTED_CYBER_PRODUCT_INFO,
   TOTAL_CYBER_JOURNEY_STEPS,
   validateBusinessDetails,
@@ -31,6 +25,8 @@ import {
   type CyberJourneyStepNumber,
 } from '../../data/cyberInsuranceJourney';
 import type { CrossSellRecommendation } from '../../data/recommendations';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { LanguageSelector } from '../shell/LanguageSelector';
 
 interface CyberInsuranceDetailSheetProps {
   recommendation: CrossSellRecommendation;
@@ -48,11 +44,10 @@ interface CyberInsuranceDetailSheetProps {
 }
 
 /**
- * Embedded Cyber Insurance 6-step exploration journey inside HDFC SmartHub Vyapar.
- * - Prefills full merchant profile without provenance badges.
- * - Scopes publicly published HDFC ERGO Cyber Sachet information without inventing
- *   merchant-specific quotes, insurer assignments, or policy approvals.
- * - Falls back to a concise concept view for non-Cyber recommendations.
+ * Embedded Cyber Insurance 6-step preview walkthrough inside HDFC SmartHub Vyapar.
+ * - Localised across all 9 languages via ext.cyberJourney and ext.recommendations
+ * - Strictly framed as preview-only ("Continue preview", "Review details", "Explore cover")
+ * - Never claims policy issuance, insurer assignment, or payment collection
  */
 export function CyberInsuranceDetailSheet({
   recommendation,
@@ -68,6 +63,10 @@ export function CyberInsuranceDetailSheet({
   onReturnToGrowBusiness,
   onReturnToAskVyapar,
 }: CyberInsuranceDetailSheetProps) {
+  const { t, ext } = useLanguage();
+  const copy = ext.cyberJourney;
+  const localizedRec = ext.recommendations[recommendation.id];
+
   const isCyberJourney = recommendation.id === 'cyber_insurance';
   const [internalStep, setInternalStep] = useState<CyberJourneyStepNumber>(1);
   const [internalDraft, setInternalDraft] = useState<CyberBusinessDetailsDraft>(() =>
@@ -129,11 +128,11 @@ export function CyberInsuranceDetailSheet({
         className="fixed inset-0 z-50 flex flex-col justify-end"
         role="dialog"
         aria-modal="true"
-        aria-label={`${recommendation.title} details`}
+        aria-label={localizedRec.title}
       >
         <button
           type="button"
-          aria-label={`Close ${recommendation.title} details`}
+          aria-label={copy.closeAria}
           onClick={onClose}
           className="fixed inset-0 bg-black/45"
         />
@@ -143,46 +142,52 @@ export function CyberInsuranceDetailSheet({
             <span className="h-1 w-10 rounded-full bg-[#D0D5DF]" aria-hidden="true" />
           </div>
 
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-3">
               <span
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[#D7E3F6] bg-[#E6EFFC] text-[#1349C5]"
                 aria-hidden="true"
               >
                 <ShieldCheck className="h-6 w-6" strokeWidth={1.8} />
               </span>
-              <div>
-                <p className="text-[11.5px] font-medium text-[#5B6472]">
-                  {recommendation.sectionLabel} · {recommendation.badgeLabel}
+              <div className="min-w-0">
+                <p className="truncate text-[11.5px] font-medium text-[#5B6472]">
+                  {t.bizview.growYourBusiness} · {localizedRec.badgeLabel}
                 </p>
-                <h2 className="text-[18px] font-bold text-[#1A1F2C]">
-                  {recommendation.title}
+                <h2 className="truncate text-[18px] font-bold text-[#1A1F2C]">
+                  {localizedRec.title}
                 </h2>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] transition-colors hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
-            >
-              <X className="h-5 w-5" strokeWidth={2} />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <LanguageSelector variant="onLight" />
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t.common.close}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] transition-colors hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+              >
+                <X className="h-5 w-5" strokeWidth={2} />
+              </button>
+            </div>
           </div>
 
           <div className="mt-4 rounded-[14px] border border-[#E6EAF2] bg-[#F4F6FA] p-4">
             <p className="text-[14.5px] font-medium leading-relaxed text-[#1A1F2C]">
-              {recommendation.observedDescription}
+              {localizedRec.observedDescription}
             </p>
           </div>
 
           <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[#343B48]">
             <div className="rounded-[12px] border border-[#DCE5F5] bg-[#F6F8FD] p-3 text-[12.5px]">
-              <p className="font-semibold text-[#1A1F2C]">Why this appears</p>
-              <p className="mt-0.5 text-[#343B48]">{recommendation.relevanceLabel}</p>
+              <p className="font-semibold text-[#1A1F2C]">
+                {localizedRec.badgeLabel}
+              </p>
+              <p className="mt-0.5 text-[#343B48]">{localizedRec.relevanceLabel}</p>
             </div>
-            <p className="text-[#454D5C]">{recommendation.optionalSummary}</p>
+            <p className="text-[#454D5C]">{localizedRec.optionalSummary}</p>
+            <p className="text-[12px] text-[#5B6472]">{localizedRec.limitationNote}</p>
           </div>
 
           <div className="mt-5">
@@ -191,7 +196,7 @@ export function CyberInsuranceDetailSheet({
               onClick={handleReturnToGrow}
               className="flex h-11 w-full items-center justify-center rounded-[10px] bg-[#1349C5] px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
             >
-              Back to Grow your business
+              {copy.step6DoneCta}
             </button>
           </div>
         </div>
@@ -199,7 +204,27 @@ export function CyberInsuranceDetailSheet({
     );
   }
 
-  const currentMeta = CYBER_JOURNEY_STEPS[step - 1];
+  const originText =
+    origin === 'ask_vyapar' ? t.common.askVyapar : t.bizview.growYourBusiness;
+
+  const stepHeadings: Record<CyberJourneyStepNumber, string> = {
+    1: copy.step1Title,
+    2: copy.step2Title,
+    3: copy.step3Title,
+    4: copy.step4Title,
+    5: copy.step5Title,
+    6: copy.step6Title,
+  };
+
+  const localizedErrors = (raw: BusinessDetailsErrors): BusinessDetailsErrors => {
+    const out: BusinessDetailsErrors = {};
+    if (raw.businessName) out.businessName = copy.validationBusinessName;
+    if (raw.contactName) out.contactName = copy.validationContactName;
+    if (raw.contactMobile) out.contactMobile = copy.validationMobile;
+    if (raw.city) out.city = copy.validationCity;
+    if (raw.pinCode) out.pinCode = copy.validationPin;
+    return out;
+  };
 
   const handleFieldChange = <K extends keyof CyberBusinessDetailsDraft>(
     field: K,
@@ -214,7 +239,7 @@ export function CyberInsuranceDetailSheet({
   const handleStepTwoContinue = () => {
     const nextErrors = validateBusinessDetails(draft);
     if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
+      setErrors(localizedErrors(nextErrors));
       return;
     }
     setErrors({});
@@ -223,41 +248,57 @@ export function CyberInsuranceDetailSheet({
 
   const handleReviewContinue = () => {
     if (!consentChecked) {
-      setConsentError(
-        'Please tick the confirmation box before continuing to the next step.'
-      );
+      setConsentError(copy.consentError);
       return;
     }
     setConsentError(null);
     setStep(5);
   };
 
+  const categoryLabels = [
+    copy.categories.pharmacy,
+    copy.categories.grocery,
+    copy.categories.hardware,
+    copy.categories.apparel,
+    copy.categories.electronics,
+    copy.categories.other,
+  ];
+
+  const getLocalizedCategoryLabel = (value: string) => {
+    const idx = (BUSINESS_CATEGORY_OPTIONS as readonly string[]).indexOf(value);
+    if (idx >= 0 && categoryLabels[idx]) return categoryLabels[idx];
+    return value;
+  };
+
   const formattedMobile = draft.contactMobile.replace(/\D/g, '');
   const formattedPin = draft.pinCode.replace(/\D/g, '');
+  const stepLabel = copy.stepOf
+    .replace('{current}', String(step))
+    .replace('{total}', String(TOTAL_CYBER_JOURNEY_STEPS));
 
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label={`Cyber Insurance — Step ${step} of ${TOTAL_CYBER_JOURNEY_STEPS}: ${currentMeta.heading}`}
+      aria-label={`${copy.headerTitle} — ${stepLabel}: ${stepHeadings[step]}`}
     >
       <button
         type="button"
-        aria-label="Close Cyber Insurance journey"
+        aria-label={copy.closeAria}
         onClick={onClose}
         className="fixed inset-0 bg-black/45 transition-opacity duration-200"
       />
 
       <div className="relative z-10 mx-auto flex max-h-[92vh] w-full max-w-[430px] flex-col rounded-t-[24px] bg-white shadow-[0_-8px_36px_rgba(8,36,104,0.22)]">
         {/* Mobile drag handle */}
-        <div className="flex justify-center pt-2.5 pb-1">
+        <div className="flex justify-center pb-1 pt-2.5">
           <span className="h-1 w-10 rounded-full bg-[#D0D5DF]" aria-hidden="true" />
         </div>
 
         {/* Sticky Header */}
         <div className="shrink-0 border-b border-[#E6EAF2] px-5 pb-3 pt-2">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-3">
               <span
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[#D7E3F6] bg-[#E6EFFC] text-[#1349C5]"
@@ -266,32 +307,35 @@ export function CyberInsuranceDetailSheet({
                 <ShieldCheck className="h-5 w-5" strokeWidth={1.9} />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[11.5px] font-medium text-[#5B6472]">
-                  {SUPPORTED_CYBER_PRODUCT_INFO.title} · {getOriginLabel(origin)}
+                <p className="truncate text-[11px] font-medium text-[#5B6472]">
+                  {copy.headerTitle} · {copy.originLabel}: {originText}
                 </p>
-                <h2 className="text-[17px] font-bold leading-snug text-[#1A1F2C]">
-                  {currentMeta.heading}
+                <h2 className="text-[16.5px] font-bold leading-snug text-[#1A1F2C]">
+                  {stepHeadings[step]}
                 </h2>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Cyber Insurance journey"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] transition-colors hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
-            >
-              <X className="h-5 w-5" strokeWidth={2} />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <LanguageSelector variant="onLight" />
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={copy.closeAria}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] transition-colors hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+              >
+                <X className="h-5 w-5" strokeWidth={2} />
+              </button>
+            </div>
           </div>
 
           {/* Compact 6-step progress indicator */}
-          <div className="mt-3" aria-label={`Step ${step} of ${TOTAL_CYBER_JOURNEY_STEPS}`}>
+          <div className="mt-3" aria-label={stepLabel}>
             <div className="flex items-center justify-between text-[11.5px]">
               <span className="font-semibold text-[#1349C5] tabular-nums">
-                Step {step} of {TOTAL_CYBER_JOURNEY_STEPS}
+                {stepLabel}
               </span>
-              <span className="text-[#5B6472]">{currentMeta.shortLabel}</span>
+              <span className="text-[#5B6472]">{copy.optionalBadge}</span>
             </div>
             <div className="mt-1.5 grid grid-cols-6 gap-1.5" aria-hidden="true">
               {CYBER_JOURNEY_STEPS.map((entry) => (
@@ -320,41 +364,47 @@ export function CyberInsuranceDetailSheet({
             <div className="space-y-4">
               <div className="rounded-[14px] border border-[#CFE0F5] bg-[#F4F7FD] p-4">
                 <p className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#1349C5]">
-                  {SUPPORTED_CYBER_PRODUCT_INFO.productType}
+                  {copy.optionalBadge}
                 </p>
                 <h3 className="mt-1 text-[19px] font-bold leading-snug text-[#1A1F2C]">
-                  {SUPPORTED_CYBER_PRODUCT_INFO.title}
+                  {copy.step1Title}
                 </h3>
-                <p className="mt-2 text-[15px] font-medium leading-relaxed text-[#1A1F2C]">
-                  {SUPPORTED_CYBER_PRODUCT_INFO.observedDescription}
+                <p className="mt-2 text-[14.5px] font-medium leading-relaxed text-[#1A1F2C]">
+                  {copy.step1Subtitle}
                 </p>
               </div>
 
-              <p className="text-[13.5px] leading-relaxed text-[#343B48]">
-                An optional business-protection cover listed under{' '}
-                <span className="font-semibold text-[#1A1F2C]">Grow your business</span>.
-                Review your business details and publicly available cover information
-                before deciding whether to continue.
-              </p>
-
               <div className="rounded-[14px] border border-[#E6EAF2] bg-[#F8F9FC] p-4">
                 <p className="text-[12.5px] font-semibold text-[#1A1F2C]">
-                  Quick overview
+                  {copy.step1HighlightsTitle}
                 </p>
-                <ul className="mt-2 space-y-1.5 text-[13px] text-[#343B48]">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B4F]" strokeWidth={2} />
-                    <span>Your business and contact profile is ready to review.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B4F]" strokeWidth={2} />
-                    <span>Publicly described cyber protection details are explained clearly.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B4F]" strokeWidth={2} />
-                    <span>No payment or policy purchase happens here.</span>
-                  </li>
+                <ul className="mt-2.5 space-y-2 text-[13px] text-[#343B48]">
+                  {[copy.highlight1, copy.highlight2, copy.highlight3, copy.highlight4].map(
+                    (line) => (
+                      <li key={line} className="flex items-start gap-2">
+                        <CheckCircle2
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B4F]"
+                          strokeWidth={2}
+                        />
+                        <span>{line}</span>
+                      </li>
+                    )
+                  )}
                 </ul>
+              </div>
+
+              <div className="rounded-[12px] border border-[#E6EAF2] bg-white p-3.5 text-[12.5px] leading-relaxed text-[#454D5C]">
+                <p>{copy.previewOnlyNotice}</p>
+                <p className="mt-1 text-[#5B6472]">{copy.noPaymentNotice}</p>
+                <a
+                  href={SUPPORTED_CYBER_PRODUCT_INFO.officialSourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1.5 font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
+                >
+                  <span>{copy.externalInfoLink}</span>
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} />
+                </a>
               </div>
 
               {canReturnToAskVyapar && onReturnToAskVyapar && (
@@ -364,39 +414,32 @@ export function CyberInsuranceDetailSheet({
                   className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
                 >
                   <MessageSquare className="h-3.5 w-3.5" strokeWidth={2} />
-                  <span>Return to Ask Vyapar conversation</span>
+                  <span>{copy.askVyaparLink}</span>
                 </button>
               )}
             </div>
           )}
 
-          {/* STEP 2 — Business Details (cleanly prefilled, zero provenance badges) */}
+          {/* STEP 2 — Sample Business Details */}
           {step === 2 && (
             <div className="space-y-4">
               <p className="text-[13px] leading-relaxed text-[#454D5C]">
-                Check your business and contact details below. Edit any field if needed
-                before continuing.
+                {copy.step2Subtitle}
               </p>
 
-              {/* Business profile group */}
               <div className="space-y-3 rounded-[14px] border border-[#E6EAF2] bg-[#F8F9FC] p-4">
-                <h3 className="text-[13px] font-semibold text-[#1A1F2C]">
-                  Business profile
-                </h3>
-
                 <div>
                   <label
                     htmlFor="cyber-business-name"
                     className="block text-[12.5px] font-medium text-[#343B48]"
                   >
-                    Business name
+                    {copy.businessNameLabel}
                   </label>
                   <input
                     id="cyber-business-name"
                     type="text"
                     value={draft.businessName}
                     onChange={(e) => handleFieldChange('businessName', e.target.value)}
-                    placeholder="Enter business name"
                     className={`mt-1 h-10 w-full rounded-[10px] border bg-white px-3 text-[13.5px] text-[#1A1F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/35 ${
                       errors.businessName ? 'border-[#C93B3B]' : 'border-[#D4DAE4]'
                     }`}
@@ -408,46 +451,28 @@ export function CyberInsuranceDetailSheet({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="cyber-business-category"
-                      className="block text-[12.5px] font-medium text-[#343B48]"
-                    >
-                      Business type
-                    </label>
-                    <select
-                      id="cyber-business-category"
-                      value={draft.businessCategory}
-                      onChange={(e) =>
-                        handleFieldChange('businessCategory', e.target.value)
-                      }
-                      className="mt-1 h-10 w-full rounded-[10px] border border-[#D4DAE4] bg-white px-3 text-[13.5px] text-[#1A1F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/35"
-                    >
-                      {BUSINESS_CATEGORY_OPTIONS.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <p className="text-[12.5px] font-medium text-[#343B48]">
-                      Locations
-                    </p>
-                    <div className="mt-1 flex h-10 items-center rounded-[10px] border border-[#E2E6EE] bg-[#F2F4F8] px-3 text-[13.5px] font-semibold tabular-nums text-[#343B48]">
-                      {INITIAL_CYBER_BUSINESS_DETAILS.registeredLocations}
-                    </div>
-                  </div>
+                <div>
+                  <label
+                    htmlFor="cyber-business-category"
+                    className="block text-[12.5px] font-medium text-[#343B48]"
+                  >
+                    {copy.businessCategoryLabel}
+                  </label>
+                  <select
+                    id="cyber-business-category"
+                    value={draft.businessCategory}
+                    onChange={(e) =>
+                      handleFieldChange('businessCategory', e.target.value)
+                    }
+                    className="mt-1 h-10 w-full rounded-[10px] border border-[#D4DAE4] bg-white px-3 text-[13.5px] text-[#1A1F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/35"
+                  >
+                    {BUSINESS_CATEGORY_OPTIONS.map((option, idx) => (
+                      <option key={option} value={option}>
+                        {categoryLabels[idx] ?? option}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </div>
-
-              {/* Contact details group */}
-              <div className="space-y-3 rounded-[14px] border border-[#E6EAF2] bg-[#F8F9FC] p-4">
-                <h3 className="text-[13px] font-semibold text-[#1A1F2C]">
-                  Contact &amp; address
-                </h3>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
@@ -455,14 +480,13 @@ export function CyberInsuranceDetailSheet({
                       htmlFor="cyber-contact-name"
                       className="block text-[12.5px] font-medium text-[#343B48]"
                     >
-                      Contact person
+                      {copy.contactNameLabel}
                     </label>
                     <input
                       id="cyber-contact-name"
                       type="text"
                       value={draft.contactName}
                       onChange={(e) => handleFieldChange('contactName', e.target.value)}
-                      placeholder="Full name"
                       autoComplete="name"
                       className={`mt-1 h-10 w-full rounded-[10px] border bg-white px-3 text-[13.5px] text-[#1A1F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/35 ${
                         errors.contactName ? 'border-[#C93B3B]' : 'border-[#D4DAE4]'
@@ -480,7 +504,7 @@ export function CyberInsuranceDetailSheet({
                       htmlFor="cyber-contact-mobile"
                       className="block text-[12.5px] font-medium text-[#343B48]"
                     >
-                      Mobile number
+                      {copy.contactMobileLabel}
                     </label>
                     <input
                       id="cyber-contact-mobile"
@@ -494,7 +518,6 @@ export function CyberInsuranceDetailSheet({
                           e.target.value.replace(/\D/g, '').slice(0, 10)
                         )
                       }
-                      placeholder="10-digit number"
                       autoComplete="tel-national"
                       className={`mt-1 h-10 w-full rounded-[10px] border bg-white px-3 text-[13.5px] tabular-nums text-[#1A1F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/35 ${
                         errors.contactMobile ? 'border-[#C93B3B]' : 'border-[#D4DAE4]'
@@ -514,14 +537,13 @@ export function CyberInsuranceDetailSheet({
                       htmlFor="cyber-city"
                       className="block text-[12.5px] font-medium text-[#343B48]"
                     >
-                      City
+                      {copy.cityLabel}
                     </label>
                     <input
                       id="cyber-city"
                       type="text"
                       value={draft.city}
                       onChange={(e) => handleFieldChange('city', e.target.value)}
-                      placeholder="City"
                       autoComplete="address-level2"
                       className={`mt-1 h-10 w-full rounded-[10px] border bg-white px-3 text-[13.5px] text-[#1A1F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/35 ${
                         errors.city ? 'border-[#C93B3B]' : 'border-[#D4DAE4]'
@@ -539,7 +561,7 @@ export function CyberInsuranceDetailSheet({
                       htmlFor="cyber-pin"
                       className="block text-[12.5px] font-medium text-[#343B48]"
                     >
-                      PIN code
+                      {copy.pinCodeLabel}
                     </label>
                     <input
                       id="cyber-pin"
@@ -553,7 +575,6 @@ export function CyberInsuranceDetailSheet({
                           e.target.value.replace(/\D/g, '').slice(0, 6)
                         )
                       }
-                      placeholder="6-digit PIN"
                       autoComplete="postal-code"
                       className={`mt-1 h-10 w-full rounded-[10px] border bg-white px-3 text-[13.5px] tabular-nums text-[#1A1F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/35 ${
                         errors.pinCode ? 'border-[#C93B3B]' : 'border-[#D4DAE4]'
@@ -570,163 +591,113 @@ export function CyberInsuranceDetailSheet({
 
               <div className="flex items-start gap-2 rounded-[10px] border border-[#DCE5F5] bg-[#F4F7FD] px-3 py-2.5 text-[12px] text-[#343B48]">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1349C5]" strokeWidth={2} />
-                <p>
-                  We never request banking passwords, UPI PINs, OTPs, card numbers, or
-                  CVVs here.
-                </p>
+                <p>{copy.noPaymentNotice}</p>
               </div>
             </div>
           )}
 
-          {/* STEP 3 — Cover Information (public HDFC ERGO Cyber Sachet basis, properly scoped) */}
+          {/* STEP 3 — Illustrative Protection Areas */}
           {step === 3 && (
             <div className="space-y-4">
               <div className="rounded-[14px] border border-[#CFE0F5] bg-[#F4F7FD] p-4">
                 <p className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#1349C5]">
-                  Publicly described cyber protection
+                  {copy.step3Subtitle}
                 </p>
                 <p className="mt-1 text-[14.5px] font-semibold text-[#1A1F2C]">
-                  {SUPPORTED_CYBER_PRODUCT_INFO.observedDescription}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-[#454D5C]">
-                  Overview based on published HDFC ERGO Cyber Sachet information. Final
-                  benefits depend on the specific plan selected for your business.
+                  {copy.step3Title}
                 </p>
               </div>
 
-              {/* What this cover can help protect */}
               <div className="rounded-[14px] border border-[#E6EAF2] bg-white p-4">
-                <h3 className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                  What this cover can help protect
-                </h3>
-                <ul className="mt-2.5 space-y-2.5">
-                  {COVER_PROTECTION_AREAS.map((area) => (
-                    <li key={area.title} className="flex items-start gap-2.5 text-[13px]">
+                <ul className="space-y-2.5">
+                  {[
+                    copy.protectionArea1,
+                    copy.protectionArea2,
+                    copy.protectionArea3,
+                    copy.protectionArea4,
+                  ].map((area) => (
+                    <li key={area} className="flex items-start gap-2.5 text-[13px]">
                       <CheckCircle2
                         className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B4F]"
                         strokeWidth={2}
                       />
-                      <div>
-                        <p className="font-semibold text-[#1A1F2C]">{area.title}</p>
-                        <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#454D5C]">
-                          {area.description}
-                        </p>
-                      </div>
+                      <span className="text-[#1A1F2C]">{area}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              {/* Published reference highlights */}
               <div className="rounded-[14px] border border-[#E6EAF2] bg-[#F8F9FC] p-4">
-                <h3 className="text-[13px] font-semibold text-[#1A1F2C]">
-                  Published plan highlights
-                </h3>
-                <dl className="mt-2.5 grid grid-cols-1 gap-2.5 text-[12.5px] sm:grid-cols-2">
-                  {PUBLIC_PLAN_HIGHLIGHTS.map((item) => (
-                    <div
-                      key={item.label}
-                      className="rounded-[10px] border border-[#E6EAF2] bg-white px-3 py-2"
-                    >
-                      <dt className="text-[11.5px] text-[#5B6472]">{item.label}</dt>
-                      <dd className="mt-0.5 font-semibold text-[#1A1F2C] tabular-nums">
-                        {item.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-
-              {/* Before you proceed */}
-              <div className="rounded-[14px] border border-[#E6EAF2] bg-white p-4 space-y-2.5">
                 <div className="flex items-start gap-2">
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={2} />
-                  <h3 className="text-[13px] font-semibold text-[#1A1F2C]">
-                    Before you proceed
-                  </h3>
+                  <p className="text-[12.5px] leading-relaxed text-[#454D5C]">
+                    {copy.illustrativeNote}
+                  </p>
                 </div>
-                <p className="text-[12.5px] leading-relaxed text-[#454D5C]">
-                  Exact coverage, sum insured, exclusions, deductibles, and eligibility
-                  depend on the selected product and final policy wording. Public plan
-                  figures shown above are informational and do not represent a confirmed
-                  quote or pre-approval.
-                </p>
                 <a
                   href={SUPPORTED_CYBER_PRODUCT_INFO.officialSourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1349C5] underline underline-offset-2 transition-opacity hover:opacity-80"
+                  className="mt-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
                 >
-                  <span>{SUPPORTED_CYBER_PRODUCT_INFO.officialSourceLabel}</span>
+                  <span>{copy.externalInfoLink}</span>
                   <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} />
                 </a>
               </div>
-
-              {canReturnToAskVyapar && onReturnToAskVyapar && (
-                <button
-                  type="button"
-                  onClick={onReturnToAskVyapar}
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
-                >
-                  <MessageSquare className="h-3.5 w-3.5" strokeWidth={2} />
-                  <span>Ask Vyapar about Cyber Insurance</span>
-                </button>
-              )}
             </div>
           )}
 
-          {/* STEP 4 — Review Application */}
+          {/* STEP 4 — Review Details for Preview */}
           {step === 4 && (
             <div className="space-y-4">
-              {/* Business profile summary */}
+              <p className="text-[13px] leading-relaxed text-[#454D5C]">
+                {copy.step4Subtitle}
+              </p>
+
               <div className="rounded-[14px] border border-[#E6EAF2] bg-[#F8F9FC] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                    Business &amp; contact details
+                    {copy.reviewSummaryTitle}
                   </h3>
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold text-[#1349C5] hover:bg-[#EEF3FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold text-[#1349C5] hover:bg-[#EEF3FC]"
                   >
                     <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span>Edit</span>
+                    <span>{t.common.back}</span>
                   </button>
                 </div>
 
                 <dl className="mt-2.5 divide-y divide-[#E6EAF2] text-[13px]">
                   <div className="flex items-start justify-between gap-3 py-2">
-                    <dt className="shrink-0 text-[#5B6472]">Business name</dt>
+                    <dt className="shrink-0 text-[#5B6472]">{copy.businessNameLabel}</dt>
                     <dd className="min-w-0 break-words text-right font-semibold text-[#1A1F2C]">
                       {draft.businessName.trim()}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3 py-2">
-                    <dt className="shrink-0 text-[#5B6472]">Business type</dt>
+                    <dt className="shrink-0 text-[#5B6472]">{copy.businessCategoryLabel}</dt>
                     <dd className="min-w-0 break-words text-right font-medium text-[#1A1F2C]">
-                      {draft.businessCategory}
+                      {getLocalizedCategoryLabel(draft.businessCategory)}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3 py-2">
-                    <dt className="shrink-0 text-[#5B6472]">Registered locations</dt>
-                    <dd className="min-w-0 text-right font-medium tabular-nums text-[#1A1F2C]">
-                      {INITIAL_CYBER_BUSINESS_DETAILS.registeredLocations}
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-3 py-2">
-                    <dt className="shrink-0 text-[#5B6472]">Contact person</dt>
+                    <dt className="shrink-0 text-[#5B6472]">{copy.contactNameLabel}</dt>
                     <dd className="min-w-0 break-words text-right font-medium text-[#1A1F2C]">
                       {draft.contactName.trim()}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3 py-2">
-                    <dt className="shrink-0 text-[#5B6472]">Mobile number</dt>
+                    <dt className="shrink-0 text-[#5B6472]">{copy.contactMobileLabel}</dt>
                     <dd className="min-w-0 text-right font-medium tabular-nums text-[#1A1F2C]">
                       {formattedMobile}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3 py-2">
-                    <dt className="shrink-0 text-[#5B6472]">City &amp; PIN</dt>
+                    <dt className="shrink-0 text-[#5B6472]">
+                      {copy.cityLabel} / {copy.pinCodeLabel}
+                    </dt>
                     <dd className="min-w-0 break-words text-right font-medium tabular-nums text-[#1A1F2C]">
                       {draft.city.trim()}, {formattedPin}
                     </dd>
@@ -734,21 +705,6 @@ export function CyberInsuranceDetailSheet({
                 </dl>
               </div>
 
-              {/* Cover summary */}
-              <div className="rounded-[14px] border border-[#DCE5F5] bg-[#F4F7FD] p-4">
-                <h3 className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                  Cover summary
-                </h3>
-                <p className="mt-1 text-[13.5px] font-medium text-[#1A1F2C]">
-                  {SUPPORTED_CYBER_PRODUCT_INFO.title} —{' '}
-                  {SUPPORTED_CYBER_PRODUCT_INFO.observedDescription}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-[#454D5C]">
-                  Coverage limits and exclusions are confirmed in the insurer policy wording.
-                </p>
-              </div>
-
-              {/* Consent checkbox */}
               <div
                 className={`rounded-[14px] border p-4 transition-colors ${
                   consentError
@@ -767,9 +723,7 @@ export function CyberInsuranceDetailSheet({
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#9BA4B5] text-[#1349C5] focus:ring-[#1349C5]/40"
                   />
                   <span className="text-[12.5px] leading-relaxed text-[#343B48]">
-                    I have reviewed my details and understand that continuing previews
-                    the partner handoff step. This is not policy acceptance, a purchase,
-                    or a live insurance application.
+                    {copy.consentLabel}
                   </span>
                 </label>
                 {consentError && (
@@ -781,20 +735,20 @@ export function CyberInsuranceDetailSheet({
             </div>
           )}
 
-          {/* STEP 5 — Partner Handoff (restrained banking-app treatment) */}
+          {/* STEP 5 — Partner Handoff Preview */}
           {step === 5 && (
             <div className="space-y-4">
               <div className="rounded-[14px] border border-[#CFE0F5] bg-[#F4F7FD] p-4">
                 <div className="flex items-start gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#1349C5] border border-[#D7E3F6]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D7E3F6] bg-white text-[#1349C5]">
                     <ExternalLink className="h-4 w-4" strokeWidth={2} />
                   </span>
                   <div>
                     <h3 className="text-[15.5px] font-bold text-[#1A1F2C]">
-                      Continuing to partner journey
+                      {copy.step5Title}
                     </h3>
                     <p className="mt-1 text-[13px] leading-relaxed text-[#343B48]">
-                      {PARTNER_HANDOFF_DISCLOSURE}
+                      {copy.partnerPreviewNote}
                     </p>
                   </div>
                 </div>
@@ -802,28 +756,29 @@ export function CyberInsuranceDetailSheet({
 
               <div className="rounded-[14px] border border-[#E6EAF2] bg-white p-4">
                 <p className="text-[13px] font-semibold text-[#1A1F2C]">
-                  What happens in the partner flow
+                  {copy.whatWouldHappenTitle}
                 </p>
                 <ol className="mt-2.5 space-y-2.5 text-[13px] leading-relaxed text-[#343B48]">
-                  {SIMULATED_HANDOFF_STEPS.map((line, index) => (
-                    <li key={line} className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF3FC] text-[11px] font-bold text-[#1349C5] tabular-nums">
-                        {index + 1}
-                      </span>
-                      <span>{line}</span>
-                    </li>
-                  ))}
+                  {[copy.nextStep1, copy.nextStep2, copy.nextStep3].map(
+                    (line, index) => (
+                      <li key={line} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF3FC] text-[11px] font-bold text-[#1349C5] tabular-nums">
+                          {index + 1}
+                        </span>
+                        <span>{line}</span>
+                      </li>
+                    )
+                  )}
                 </ol>
               </div>
 
               <div className="rounded-[12px] border border-[#E6EAF2] bg-[#F8F9FC] px-4 py-3 text-[12.5px] leading-relaxed text-[#454D5C]">
-                No insurer has been assigned, no policy or application number has been
-                issued, and your account has not been charged.
+                {copy.previewOnlyNotice}
               </div>
             </div>
           )}
 
-          {/* STEP 6 — Journey Status */}
+          {/* STEP 6 — Preview Complete */}
           {step === 6 && (
             <div className="space-y-4">
               <div className="rounded-[14px] border border-[#DCE5F5] bg-[#F4F7FD] p-4">
@@ -833,19 +788,17 @@ export function CyberInsuranceDetailSheet({
                   </span>
                   <div>
                     <p className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#1349C5]">
-                      Preview complete · Not an active policy
+                      {copy.step6StatusBadge}
                     </p>
                     <h3 className="mt-1 text-[17px] font-bold text-[#1A1F2C]">
-                      Exploration journey finished
+                      {copy.step6Title}
                     </h3>
                     <p className="mt-1 text-[13px] leading-relaxed text-[#343B48]">
-                      You have reviewed the Cyber Insurance journey for{' '}
-                      <span className="font-semibold text-[#1A1F2C]">
-                        {draft.businessName.trim() ||
-                          INITIAL_CYBER_BUSINESS_DETAILS.businessName}
-                      </span>
-                      . No policy is active, no application has been submitted, and no
-                      payment was collected.
+                      {copy.step6SummaryBody}
+                    </p>
+                    <p className="mt-1.5 text-[12px] font-medium text-[#5B6472]">
+                      {draft.businessName.trim() ||
+                        INITIAL_CYBER_BUSINESS_DETAILS.businessName}
                     </p>
                   </div>
                 </div>
@@ -853,31 +806,20 @@ export function CyberInsuranceDetailSheet({
 
               <div className="rounded-[14px] border border-[#E6EAF2] bg-white p-4">
                 <h4 className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                  What would happen next
+                  {copy.whatWouldHappenTitle}
                 </h4>
                 <ol className="mt-2.5 space-y-2 text-[13px] leading-relaxed text-[#343B48]">
-                  {NEXT_STEPS_IN_LIVE_JOURNEY.map((line, index) => (
-                    <li key={line} className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F2F4F8] text-[11px] font-bold text-[#343B48] tabular-nums">
-                        {index + 1}
-                      </span>
-                      <span>{line}</span>
-                    </li>
-                  ))}
+                  {[copy.nextStep1, copy.nextStep2, copy.nextStep3].map(
+                    (line, index) => (
+                      <li key={line} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F2F4F8] text-[11px] font-bold text-[#343B48] tabular-nums">
+                          {index + 1}
+                        </span>
+                        <span>{line}</span>
+                      </li>
+                    )
+                  )}
                 </ol>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#E6EAF2] bg-[#F8F9FC] px-4 py-3 text-[12.5px] text-[#454D5C]">
-                <span>Your BizView data and Ask Vyapar history are unchanged.</span>
-                <a
-                  href={SUPPORTED_CYBER_PRODUCT_INFO.officialSourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
-                >
-                  <span>Official product info</span>
-                  <ExternalLink className="h-3 w-3" strokeWidth={2} />
-                </a>
               </div>
 
               {canReturnToAskVyapar && onReturnToAskVyapar && (
@@ -887,7 +829,7 @@ export function CyberInsuranceDetailSheet({
                   className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
                 >
                   <MessageSquare className="h-3.5 w-3.5" strokeWidth={2} />
-                  <span>Return to Ask Vyapar conversation</span>
+                  <span>{copy.askVyaparLink}</span>
                 </button>
               )}
             </div>
@@ -901,16 +843,16 @@ export function CyberInsuranceDetailSheet({
               <button
                 type="button"
                 onClick={handleReturnToGrow}
-                className="flex h-11 items-center justify-center rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                className="flex h-11 items-center justify-center rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA]"
               >
-                Back to Grow your business
+                {copy.dismissCta}
               </button>
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
+                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA]"
               >
-                <span>Explore cover</span>
+                <span>{copy.step1PrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </button>
             </div>
@@ -921,17 +863,17 @@ export function CyberInsuranceDetailSheet({
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA]"
               >
                 <ArrowLeft className="h-4 w-4" strokeWidth={2} />
-                <span>Back</span>
+                <span>{t.common.back}</span>
               </button>
               <button
                 type="button"
                 onClick={handleStepTwoContinue}
-                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
+                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA]"
               >
-                <span>Continue application</span>
+                <span>{copy.step2PrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </button>
             </div>
@@ -942,17 +884,17 @@ export function CyberInsuranceDetailSheet({
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA]"
               >
                 <ArrowLeft className="h-4 w-4" strokeWidth={2} />
-                <span>Back</span>
+                <span>{t.common.back}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setStep(4)}
-                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
+                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA]"
               >
-                <span>Review details</span>
+                <span>{copy.step3PrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </button>
             </div>
@@ -963,17 +905,17 @@ export function CyberInsuranceDetailSheet({
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA]"
               >
                 <Pencil className="h-4 w-4" strokeWidth={2} />
-                <span>Back to edit</span>
+                <span>{t.common.back}</span>
               </button>
               <button
                 type="button"
                 onClick={handleReviewContinue}
-                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
+                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA]"
               >
-                <span>Review and continue</span>
+                <span>{copy.step4PrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </button>
             </div>
@@ -984,17 +926,17 @@ export function CyberInsuranceDetailSheet({
               <button
                 type="button"
                 onClick={() => setStep(4)}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA]"
               >
                 <ArrowLeft className="h-4 w-4" strokeWidth={2} />
-                <span>Back</span>
+                <span>{t.common.back}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setStep(6)}
-                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#082468] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0B3087] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
+                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#082468] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0B3087]"
               >
-                <span>Continue</span>
+                <span>{copy.step5PrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
               </button>
             </div>
@@ -1005,16 +947,16 @@ export function CyberInsuranceDetailSheet({
               <button
                 type="button"
                 onClick={() => setStep(4)}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                className="flex h-11 items-center justify-center rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors hover:bg-[#F4F6FA]"
               >
-                <span>Review details</span>
+                <span>{copy.step6RestartCta}</span>
               </button>
               <button
                 type="button"
                 onClick={handleReturnToGrow}
-                className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
+                className="flex h-11 items-center justify-center rounded-[10px] bg-[#1349C5] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0F3DAA]"
               >
-                <span>Back to Grow your business</span>
+                <span>{copy.step6DoneCta}</span>
               </button>
             </div>
           )}

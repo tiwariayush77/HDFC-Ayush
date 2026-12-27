@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { evaluateHelpSearch } from '../../utils/helpSearch';
+import { LanguageSelector } from '../shell/LanguageSelector';
 
 interface HelpLandingViewProps {
   onBack: () => void;
@@ -49,7 +50,7 @@ export function HelpLandingView({
   onOpenSavedRequests,
   savedRequestCount = 0,
 }: HelpLandingViewProps) {
-  const { t } = useLanguage();
+  const { t, ext } = useLanguage();
   const [query, setQuery] = useState('');
 
   const helpCategories: HelpCategory[] = useMemo(
@@ -133,8 +134,8 @@ export function HelpLandingView({
     >
       {/* Top Bar */}
       <header className="sticky top-0 z-20 border-b border-[#EDF0F5] bg-[#F8F9FC]">
-        <div className="flex h-[58px] w-full items-center justify-between gap-3 px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex h-[58px] w-full items-center justify-between gap-2 px-4">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={onBack}
@@ -143,26 +144,29 @@ export function HelpLandingView({
             >
               <ArrowLeft className="h-[20px] w-[20px]" strokeWidth={2} />
             </button>
-            <h1 className="truncate text-[18px] font-semibold text-[#1A1F2C]">
+            <h1 className="truncate text-[17px] font-semibold text-[#1A1F2C]">
               {t.help.title}
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (onOpenSavedRequests) {
-                onOpenSavedRequests();
-              } else {
-                onActionNotice(t.help.noLiveTicketsNotice);
-              }
-            }}
-            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[12px] font-semibold tracking-[0.02em] text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
-          >
-            {savedRequestCount > 0
-              ? `${t.help.viewTickets} (${savedRequestCount})`
-              : t.help.viewTickets}
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenSavedRequests) {
+                  onOpenSavedRequests();
+                } else {
+                  onActionNotice(t.help.noLiveTicketsNotice);
+                }
+              }}
+              className="shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[11.5px] font-semibold tracking-[0.02em] text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+            >
+              {savedRequestCount > 0
+                ? `${t.help.viewTickets} (${savedRequestCount})`
+                : t.help.viewTickets}
+            </button>
+            <LanguageSelector variant="onLight" />
+          </div>
         </div>
       </header>
 
@@ -202,10 +206,10 @@ export function HelpLandingView({
               >
                 <div className="min-w-0">
                   <p className="text-[11.5px] font-semibold text-[#8A4A06]">
-                    Pending payment · Direct help
+                    {ext.activityFeed.pendingUpiTitle} · {ext.helpExt.directMatchLabel}
                   </p>
                   <p className="truncate text-[13.5px] font-medium text-[#1A1F2C]">
-                    UPI-CASE-A-001 (₹150.00) — Understand status in Ask Vyapar
+                    UPI-CASE-A-001 (₹150.00) · {ext.caseMeta.caseA.summaryStatus}
                   </p>
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-[#8A4A06]" strokeWidth={2} />
@@ -220,10 +224,10 @@ export function HelpLandingView({
               >
                 <div className="min-w-0">
                   <p className="text-[11.5px] font-semibold text-[#1349C5]">
-                    Settlement difference · Direct help
+                    {ext.activityFeed.settlementDiffTitle} · {ext.helpExt.directMatchLabel}
                   </p>
                   <p className="truncate text-[13.5px] font-medium text-[#1A1F2C]">
-                    ST-241224-018 (₹122 unmatched) — Review breakdown in Ask Vyapar
+                    ST-241224-018 · {ext.caseMeta.caseB.summaryStatus}
                   </p>
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={2} />
@@ -238,10 +242,10 @@ export function HelpLandingView({
               >
                 <div className="min-w-0">
                   <p className="text-[11.5px] font-semibold text-[#1349C5]">
-                    Reports article
+                    {ext.helpExt.reportTitle}
                   </p>
                   <p className="truncate text-[13.5px] font-medium text-[#1A1F2C]">
-                    How do I download a transaction report?
+                    {ext.helpExt.reportDesc}
                   </p>
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={2} />
@@ -256,10 +260,10 @@ export function HelpLandingView({
               >
                 <div className="min-w-0">
                   <p className="text-[11.5px] font-semibold text-[#1349C5]">
-                    Protection information · Ask Vyapar
+                    {ext.recommendations.cyber_insurance.title} · {t.common.askVyapar}
                   </p>
                   <p className="truncate text-[13.5px] font-medium text-[#1A1F2C]">
-                    Cyber Insurance &amp; Dukandar Suraksha — view factual details
+                    {ext.recommendations.cyber_insurance.title} &amp; {ext.recommendations.dukandar_suraksha.title}
                   </p>
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={2} />
@@ -273,11 +277,29 @@ export function HelpLandingView({
           hasDirectHelpMatches ? null : (
             <div className="mt-6 rounded-[14px] border border-[#E6EAF2] bg-white p-6 text-center">
               <p className="text-[14px] font-semibold text-[#1A1F2C]">
-                No matching help category found
+                {ext.helpExt.emptyHeading}
               </p>
               <p className="mt-1 text-[13px] text-[#5B6472]">
-                Try searching for &ldquo;Reports&rdquo;, &ldquo;Profile&rdquo;, &ldquo;Payments&rdquo;, &ldquo;Settlements&rdquo;, or &ldquo;POS&rdquo;.
+                {ext.helpExt.emptyBody}
               </p>
+              <div className="mt-3 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenReports}
+                  className="inline-flex h-9 items-center justify-center rounded-[8px] border border-[#C9D6EC] bg-[#F4F7FD] px-3 text-[12.5px] font-semibold text-[#1349C5] hover:bg-[#E7EFFC]"
+                >
+                  {ext.helpExt.tryReportCta}
+                </button>
+                {query.trim() && (
+                  <button
+                    type="button"
+                    onClick={onOpenAskVyapar}
+                    className="inline-flex h-9 items-center justify-center rounded-[8px] bg-[#1349C5] px-3 text-[12.5px] font-semibold text-white hover:bg-[#0F3DAA]"
+                  >
+                    {ext.helpExt.askForTopic.replace('{query}', query.trim())}
+                  </button>
+                )}
+              </div>
             </div>
           )
         ) : (
@@ -291,9 +313,7 @@ export function HelpLandingView({
                   if (id === 'reports') {
                     onOpenReports();
                   } else {
-                    onActionNotice(
-                      `Help articles for ${title} aren't available here yet. Open Reports for the transaction download guide.`
-                    );
+                    onActionNotice(ext.helpExt.unavailableNotice);
                   }
                 }}
                 className="flex min-h-[148px] flex-col items-center justify-center rounded-[14px] border border-[#E7E9EF] bg-[#F1F2F6] px-2.5 py-5 text-center transition-colors duration-150 hover:border-[#CFD6E3] hover:bg-white active:bg-[#EDF0F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40 sm:px-3"

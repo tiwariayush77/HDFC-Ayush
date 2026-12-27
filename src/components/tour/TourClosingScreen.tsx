@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import { HDFC_LOGO_SRC } from '../../types/shell';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { LanguageSelector } from '../shell/LanguageSelector';
 
 interface TourClosingScreenProps {
   audioStatus: 'idle' | 'playing' | 'muted' | 'blocked' | 'unavailable';
@@ -83,8 +84,9 @@ export function TourClosingScreen({
           />
         </div>
 
-        {/* Minimal audio control */}
-        <div className="relative z-10 flex items-center justify-end px-5 pt-4">
+        {/* Minimal language & audio controls */}
+        <div className="relative z-20 flex items-center justify-end gap-2 px-5 pt-4">
+          <LanguageSelector variant="onGlass" />
           <button
             type="button"
             data-tour-audio-toggle="true"

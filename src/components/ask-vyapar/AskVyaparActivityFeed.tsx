@@ -1,33 +1,34 @@
-import { BarChart3, Sparkles } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 import { BIZVIEW_BASELINE } from '../../data/baseline';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 /**
  * Approved Ask Vyapar Activity Feed — strictly THREE cards using Dataset 1 only.
- * No Business Alerts card, no 4th card, no outlet breakdown, and no Case A/B leakage.
+ * Localised across all 9 languages using existing base dictionary keys.
  */
 export function AskVyaparActivityFeed() {
+  const { t, ext } = useLanguage();
+
   return (
-    <section aria-label="Activity Feed" className="space-y-3">
+    <section aria-label={t.bizview.totalSales} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <BarChart3 className="h-[18px] w-[18px] text-[#1A1F2C]" strokeWidth={2} />
           <h2 className="text-[15.5px] font-semibold text-[#1A1F2C]">
-            Activity Feed
+            {t.bizview.totalSales}
           </h2>
         </div>
-        <div className="flex items-center gap-1 text-[12.5px] font-medium text-[#343B48]">
-          <Sparkles className="h-3.5 w-3.5 text-[#1349C5]" strokeWidth={2} />
-          <span>Personalized</span>
-        </div>
+        <span className="text-[12px] font-medium text-[#5B6472]">
+          {BIZVIEW_BASELINE.dateFull}
+        </span>
       </div>
 
-      {/* Balanced 3-card grid: 2 + full-width on narrow mobile, 3-up on sm+ */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {/* Card 1: Today's Sales */}
         <article className="flex flex-col justify-between rounded-[14px] border border-[#DCE3EE] bg-white p-3.5">
           <div>
             <h3 className="text-[14px] font-semibold text-[#1A1F2C]">
-              Today&apos;s Sales
+              {t.bizview.totalSales}
             </h3>
             <p className="mt-2 inline-flex items-center rounded-full bg-[#FBEAEA] px-2 py-0.5 text-[11px] font-semibold text-[#B83232] tabular-nums">
               ▼ {BIZVIEW_BASELINE.salesVariancePercentLabel}
@@ -37,8 +38,7 @@ export function AskVyaparActivityFeed() {
             </p>
           </div>
           <p className="mt-2.5 text-[12px] leading-snug text-[#5B6472] tabular-nums">
-            {BIZVIEW_BASELINE.totalSalesShortFormatted} across{' '}
-            {BIZVIEW_BASELINE.transactionCount} transactions today.
+            {t.bizview.noOfTransactions}: {BIZVIEW_BASELINE.transactionCount}
           </p>
         </article>
 
@@ -46,14 +46,14 @@ export function AskVyaparActivityFeed() {
         <article className="flex flex-col justify-between rounded-[14px] border border-[#DCE3EE] bg-white p-3.5">
           <div>
             <h3 className="text-[14px] font-semibold text-[#1A1F2C]">
-              Yesterday&apos;s Sales
+              {t.dateSelector.previousAria}
             </h3>
             <p className="mt-3 text-[20px] font-bold leading-tight text-[#082468] tabular-nums">
               {BIZVIEW_BASELINE.yesterdaySalesFormatted}
             </p>
           </div>
           <p className="mt-2.5 text-[12px] leading-snug text-[#5B6472] tabular-nums">
-            {BIZVIEW_BASELINE.yesterdaySalesFormatted} total sales for yesterday.
+            {t.bizview.saleAmount}: {BIZVIEW_BASELINE.yesterdaySalesFormatted}
           </p>
         </article>
 
@@ -61,16 +61,18 @@ export function AskVyaparActivityFeed() {
         <article className="col-span-2 flex flex-col justify-between rounded-[14px] border border-[#DCE3EE] bg-white p-3.5 sm:col-span-1">
           <div>
             <h3 className="text-[14px] font-semibold text-[#1A1F2C]">
-              Settlement
+              {t.bizview.settlement}
             </h3>
-            <p className="mt-0.5 text-[12px] font-medium text-[#5B6472]">Today</p>
+            <p className="mt-0.5 text-[12px] font-medium text-[#5B6472]">
+              {ext.notices.screenLabels.bizview}
+            </p>
             <p className="mt-1.5 text-[20px] font-bold leading-tight text-[#082468] tabular-nums">
               {BIZVIEW_BASELINE.settledAmountShortFormatted}
             </p>
           </div>
           <p className="mt-2.5 text-[12px] leading-snug text-[#5B6472] tabular-nums">
-            {BIZVIEW_BASELINE.deductionsPlainFormatted.replace('.00', '')} deductions ·{' '}
-            {BIZVIEW_BASELINE.pendingSettlementShortFormatted} pending settlement
+            {t.bizview.deductions}: {BIZVIEW_BASELINE.deductionsPlainFormatted.replace('.00', '')} ·{' '}
+            {BIZVIEW_BASELINE.pendingSettlementShortFormatted}
           </p>
         </article>
       </div>

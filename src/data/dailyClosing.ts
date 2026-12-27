@@ -2,10 +2,15 @@
  * Stage 7.2B — Illustrative Daily Merchant-Closing Demo Data.
  * Strictly separate from Dataset 1 (22 Dec BizView baseline ₹11,58,754.00),
  * Case A (UPI-CASE-A-001), and Case B (ST-241224-018).
+ *
+ * Outgoing closing message language is independent from global UI language
+ * and now supports all 9 app languages with pure native scripts (zero Hinglish).
  */
+import { LANGUAGE_OPTIONS, type LanguageCode } from '../i18n/types';
+import { TRANSLATION_EXTENSIONS } from '../i18n';
 
 export type MerchantPersonaId = 'solo_pharmacy' | 'multi_staff_hardware';
-export type ClosingLanguage = 'en' | 'hi' | 'ta';
+export type ClosingLanguage = LanguageCode;
 
 export interface StaffClosingEntry {
   id: string;
@@ -53,43 +58,45 @@ export interface ClosingScheduleState {
   savedLabel: string | null;
 }
 
+function buildLanguageRecord(
+  selector: (code: LanguageCode) => string
+): Record<ClosingLanguage, string> {
+  return Object.fromEntries(
+    LANGUAGE_OPTIONS.map((opt) => [opt.code, selector(opt.code)])
+  ) as Record<ClosingLanguage, string>;
+}
+
 export const CLOSING_LANGUAGES: ReadonlyArray<{
   id: ClosingLanguage;
   label: string;
   nativeLabel: string;
-}> = [
-  { id: 'en', label: 'English', nativeLabel: 'English' },
-  { id: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी / Hinglish' },
-  { id: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்' },
-];
+}> = LANGUAGE_OPTIONS.map((opt) => ({
+  id: opt.code,
+  label: opt.englishName,
+  nativeLabel: opt.nativeLabel,
+}));
 
 export const CLOSING_SCHEDULE_PRESETS: readonly ClosingSchedulePreset[] = [
   {
     id: '8pm',
     timeValue: '20:00',
-    label: {
-      en: 'Send daily closing at 8:00 PM',
-      hi: 'Har roz raat 8 baje closing bhejna.',
-      ta: 'தினமும் இரவு 8 மணிக்கு அனுப்பவும்.',
-    },
+    label: buildLanguageRecord(
+      (code) => TRANSLATION_EXTENSIONS[code].closingExt.schedulePresets.p8pm
+    ),
   },
   {
     id: '9pm',
     timeValue: '21:00',
-    label: {
-      en: 'Send daily closing at 9:00 PM',
-      hi: 'Har roz raat 9 baje closing bhejna.',
-      ta: 'தினமும் இரவு 9 மணிக்கு அனுப்பவும்.',
-    },
+    label: buildLanguageRecord(
+      (code) => TRANSLATION_EXTENSIONS[code].closingExt.schedulePresets.p9pm
+    ),
   },
   {
     id: '10pm',
     timeValue: '22:00',
-    label: {
-      en: 'Send daily closing at 10:00 PM',
-      hi: 'Har roz raat 10 baje closing bhejna.',
-      ta: 'தினமும் இரவு 10 மணிக்கு அனுப்பவும்.',
-    },
+    label: buildLanguageRecord(
+      (code) => TRANSLATION_EXTENSIONS[code].closingExt.schedulePresets.p10pm
+    ),
   },
 ];
 
@@ -110,16 +117,12 @@ export const CLOSING_PERSONAS: Record<MerchantPersonaId, ClosingPersonaData> = {
     totalCollectedFormatted: '₹48,200',
     upiFormatted: '₹31,400',
     cardFormatted: '₹16,800',
-    pendingAlert: {
-      en: 'One payment needs attention.',
-      hi: 'One payment needs attention.',
-      ta: 'ஒரு கட்டணம் கவனத்தில் உள்ளது.',
-    },
-    closingMessage: {
-      en: "Today's closing: ₹48,200 collected. UPI ₹31,400 | Card ₹16,800. One payment needs attention.",
-      hi: 'Aaj ka closing: ₹48,200 collected. UPI ₹31,400 | Card ₹16,800. One payment needs attention.',
-      ta: 'இன்றைய முடிவு: ₹48,200 வசூல். UPI ₹31,400 | Card ₹16,800. ஒரு கட்டணம் கவனத்தில் உள்ளது.',
-    },
+    pendingAlert: buildLanguageRecord(
+      (code) => TRANSLATION_EXTENSIONS[code].closingExt.personas.solo_pharmacy.pendingAlert
+    ),
+    closingMessage: buildLanguageRecord(
+      (code) => TRANSLATION_EXTENSIONS[code].closingExt.personas.solo_pharmacy.closingMessage
+    ),
     supplierReminder: {
       label: 'Distributor payable',
       vendor: 'Pharma distributor',
@@ -135,16 +138,14 @@ export const CLOSING_PERSONAS: Record<MerchantPersonaId, ClosingPersonaData> = {
     totalCollectedFormatted: '₹92,650',
     upiFormatted: '₹54,200',
     cardFormatted: '₹38,450',
-    pendingAlert: {
-      en: 'One counter check is pending.',
-      hi: 'Ek counter ka review pending hai.',
-      ta: 'ஒரு கவுண்டர் சரிபார்ப்பு நிலுவையில் உள்ளது.',
-    },
-    closingMessage: {
-      en: "Today's closing: ₹92,650 collected. UPI ₹54,200 | Card ₹38,450. One counter check is pending.",
-      hi: 'Aaj ka closing: ₹92,650 collected. UPI ₹54,200 | Card ₹38,450. Ek counter ka review pending hai.',
-      ta: 'இன்றைய முடிவு: ₹92,650 வசூல். UPI ₹54,200 | Card ₹38,450. ஒரு கவுண்டர் சரிபார்ப்பு நிலுவையில் உள்ளது.',
-    },
+    pendingAlert: buildLanguageRecord(
+      (code) =>
+        TRANSLATION_EXTENSIONS[code].closingExt.personas.multi_staff_hardware.pendingAlert
+    ),
+    closingMessage: buildLanguageRecord(
+      (code) =>
+        TRANSLATION_EXTENSIONS[code].closingExt.personas.multi_staff_hardware.closingMessage
+    ),
     staffEntries: [
       {
         id: 'staff_ramesh',

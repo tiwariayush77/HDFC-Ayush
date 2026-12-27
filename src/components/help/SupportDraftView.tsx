@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Clock, Info, Sparkles } from 'lucide-react';
 import { CASE_A_TRANSACTION } from '../../data/caseA';
 import { CASE_B_SETTLEMENT } from '../../data/caseB';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { LanguageSelector } from '../shell/LanguageSelector';
 
 export type SupportDraftCaseId = 'case_a' | 'case_b';
 
@@ -26,75 +28,9 @@ interface DraftField {
   tabular?: boolean;
 }
 
-function getDraftPayload(caseId: SupportDraftCaseId): {
-  title: string;
-  classification: string;
-  reference: string;
-  fields: DraftField[];
-  issueContext: string;
-} {
-  if (caseId === 'case_a') {
-    return {
-      title: 'Pending UPI payment inquiry',
-      classification: CASE_A_TRANSACTION.classification,
-      reference: CASE_A_TRANSACTION.reference,
-      fields: [
-        { label: 'Type', value: 'UPI payment' },
-        { label: 'Reference', value: CASE_A_TRANSACTION.reference, tabular: true },
-        { label: 'Date', value: CASE_A_TRANSACTION.date, tabular: true },
-        { label: 'Time', value: CASE_A_TRANSACTION.time, tabular: true },
-        { label: 'Amount', value: '₹150.00', tabular: true },
-        { label: 'Mode', value: CASE_A_TRANSACTION.mode },
-        { label: 'Outlet', value: CASE_A_TRANSACTION.outlet },
-      ],
-      issueContext:
-        "The customer's account shows a debit, but final acquirer confirmation is not matched and settlement credit is pending.",
-    };
-  }
-
-  return {
-    title: 'Settlement discrepancy inquiry',
-    classification: CASE_B_SETTLEMENT.classification,
-    reference: CASE_B_SETTLEMENT.reference,
-    fields: [
-      { label: 'Type', value: 'Settlement credit' },
-      { label: 'Reference', value: CASE_B_SETTLEMENT.reference, tabular: true },
-      { label: 'Date', value: CASE_B_SETTLEMENT.date, tabular: true },
-      {
-        label: 'Gross eligible sales',
-        value: CASE_B_SETTLEMENT.grossEligibleSalesFormatted,
-        tabular: true,
-      },
-      {
-        label: 'Verified deductions',
-        value: CASE_B_SETTLEMENT.verifiedDeductionsFormatted,
-        tabular: true,
-      },
-      {
-        label: 'Expected net settlement',
-        value: CASE_B_SETTLEMENT.expectedNetSettlementFormatted,
-        tabular: true,
-      },
-      {
-        label: 'Bank credit received',
-        value: CASE_B_SETTLEMENT.bankCreditReceivedFormatted,
-        tabular: true,
-      },
-      {
-        label: 'Unmatched amount',
-        value: CASE_B_SETTLEMENT.unmatchedAmountFormatted,
-        tabular: true,
-      },
-    ],
-    issueContext:
-      'Bank credit is ₹122 below expected net settlement after accounting for verified deductions.',
-  };
-}
-
 /**
- * Proposed context-prefilled support draft journey.
- * Carries Case A or Case B figures automatically so the merchant does not re-type them.
- * Final illustrative demo status is strictly "Awaiting Bank Verification" — simulated only.
+ * Context-prefilled support draft journey, localised across all 9 languages.
+ * Shows single honest local-only submission status ("Saved on this device · Not sent to HDFC Bank").
  */
 export function SupportDraftView({
   caseId,
@@ -108,7 +44,55 @@ export function SupportDraftView({
   onBack,
   onOpenAskVyapar,
 }: SupportDraftViewProps) {
-  const payload = getDraftPayload(caseId);
+  const { t, ext } = useLanguage();
+  const copy = ext.supportDraft;
+
+  const isCaseA = caseId === 'case_a';
+  const heading = isCaseA ? copy.headingCaseA : copy.headingCaseB;
+  const issueType = isCaseA ? copy.issueTypeCaseA : copy.issueTypeCaseB;
+  const issueStatus = isCaseA ? copy.issueStatusCaseA : copy.issueStatusCaseB;
+  const reference = isCaseA
+    ? CASE_A_TRANSACTION.reference
+    : CASE_B_SETTLEMENT.reference;
+
+  const fields: DraftField[] = isCaseA
+    ? [
+        { label: copy.issueTypeLabel, value: copy.issueTypeCaseA },
+        { label: copy.referenceLabel, value: CASE_A_TRANSACTION.reference, tabular: true },
+        { label: copy.dateLabel, value: CASE_A_TRANSACTION.date, tabular: true },
+        { label: copy.amountLabel, value: '₹150.00', tabular: true },
+        { label: copy.currentStatusLabel, value: ext.caseMeta.caseA.summaryStatus },
+      ]
+    : [
+        { label: copy.issueTypeLabel, value: copy.issueTypeCaseB },
+        { label: copy.referenceLabel, value: CASE_B_SETTLEMENT.reference, tabular: true },
+        { label: copy.dateLabel, value: CASE_B_SETTLEMENT.date, tabular: true },
+        {
+          label: ext.reconciliation.grossSales,
+          value: CASE_B_SETTLEMENT.grossEligibleSalesFormatted,
+          tabular: true,
+        },
+        {
+          label: ext.reconciliation.expectedNet,
+          value: CASE_B_SETTLEMENT.expectedNetSettlementFormatted,
+          tabular: true,
+        },
+        {
+          label: ext.reconciliation.bankCredit,
+          value: CASE_B_SETTLEMENT.bankCreditReceivedFormatted,
+          tabular: true,
+        },
+        {
+          label: ext.reconciliation.unmatchedGap,
+          value: CASE_B_SETTLEMENT.unmatchedAmountFormatted,
+          tabular: true,
+        },
+      ];
+
+  const issueContext = isCaseA
+    ? ext.caseMeta.caseA.merchantImplication
+    : ext.caseMeta.caseB.merchantImplication;
+
   const [localNote, setLocalNote] = useState(note ?? '');
   const merchantNote = note !== undefined ? note : localNote;
   const setMerchantNote = (next: string) => {
@@ -133,27 +117,30 @@ export function SupportDraftView({
     <div
       className="fixed inset-y-0 inset-x-0 z-40 mx-auto flex w-full max-w-[430px] flex-col bg-[#F8F9FC] sm:shadow-[0_0_0_1px_#DCE2EC]"
       role="region"
-      aria-label="Prefilled support draft"
+      aria-label={heading}
     >
       {/* Top Bar */}
       <header className="sticky top-0 z-20 shrink-0 border-b border-[#E6EAF2] bg-[#F8F9FC]">
-        <div className="flex h-[56px] w-full items-center gap-2.5 px-4">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={returnLabel}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1A1F2C] transition-colors duration-150 hover:bg-[#ECEFF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
-          >
-            <ArrowLeft className="h-[20px] w-[20px]" strokeWidth={2} />
-          </button>
-          <div className="min-w-0 leading-tight">
-            <h1 className="truncate text-[16.5px] font-semibold text-[#1A1F2C]">
-              Support Request
-            </h1>
-            <p className="truncate text-[11.5px] font-medium text-[#5B6472]">
-              Prefilled details · Not submitted to bank
-            </p>
+        <div className="flex h-[56px] w-full items-center justify-between gap-2 px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={copy.backAria}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1A1F2C] transition-colors duration-150 hover:bg-[#ECEFF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+            >
+              <ArrowLeft className="h-[20px] w-[20px]" strokeWidth={2} />
+            </button>
+            <div className="min-w-0 leading-tight">
+              <h1 className="truncate text-[16px] font-semibold text-[#1A1F2C]">
+                {heading}
+              </h1>
+              <p className="truncate text-[11px] font-medium text-[#5B6472]">
+                {copy.notSubmittedHint}
+              </p>
+            </div>
           </div>
+          <LanguageSelector variant="onLight" />
         </div>
       </header>
 
@@ -166,22 +153,18 @@ export function SupportDraftView({
           {/* Merchant-facing request heading */}
           <div className="rounded-[14px] border border-[#D4E0F5] bg-[#F3F7FE] p-4">
             <p className="text-[12px] font-semibold text-[#1349C5]">
-              Support request details
+              {issueType}
             </p>
-            <h2 className="mt-1 text-[17px] font-semibold text-[#1A1F2C]">
-              {payload.title}
+            <h2 className="mt-1 text-[17px] font-semibold text-[#1A1F2C] tabular-nums">
+              {reference}
             </h2>
-            <p className="mt-1 text-[13px] leading-relaxed text-[#343B48]">
-              Reference details are filled in automatically so you don&apos;t have to re-type them.
+            <p className="mt-1 text-[12.5px] leading-relaxed text-[#343B48]">
+              {copy.localOnlyBanner}
             </p>
           </div>
 
           {showDemoStatus ? (
-            /* Saved locally — clearly unsent, not a live bank ticket */
-            <section
-              aria-label="Saved support request status"
-              className="space-y-4"
-            >
+            <section aria-label={copy.savedSuccessTitle} className="space-y-4">
               <div
                 data-tour="support-draft-card"
                 className="scroll-mt-20 rounded-[14px] border border-[#E2D2B6] bg-[#FFFBF2] p-5"
@@ -190,19 +173,18 @@ export function SupportDraftView({
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D9A75A] bg-white text-[#B45309]">
                     <Clock className="h-5 w-5" strokeWidth={2} />
                   </span>
-                  <div>
-                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[#8A4A06]">
-                      Request status
-                    </p>
-                    <h3 className="mt-1 text-[20px] font-bold text-[#1A1F2C]">
-                      Saved · Not submitted to bank
+                  <div className="min-w-0">
+                    <h3 className="text-[18px] font-bold text-[#1A1F2C]">
+                      {copy.savedSuccessTitle}
                     </h3>
+                    <p className="mt-1 text-[12.5px] font-semibold text-[#8A4A06]">
+                      {copy.submissionStatusValue}
+                    </p>
                     <p className="mt-2 text-[13px] leading-relaxed text-[#343B48]">
-                      Your request for{' '}
-                      <span className="font-semibold tabular-nums">
-                        {payload.reference}
-                      </span>{' '}
-                      has been saved here for your review. It has not been sent to HDFC Bank yet, and no ticket ID, assigned team, SLA, or SMS confirmation has been created.
+                      {copy.savedSuccessBody}
+                    </p>
+                    <p className="mt-2 text-[12.5px] font-medium text-[#B45309]">
+                      {issueStatus}
                     </p>
                     {onOpenSavedRequests && (
                       <button
@@ -210,7 +192,7 @@ export function SupportDraftView({
                         onClick={onOpenSavedRequests}
                         className="mt-2.5 text-[12.5px] font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
                       >
-                        View saved requests
+                        {copy.viewSavedRequestsCta}
                       </button>
                     )}
                   </div>
@@ -219,17 +201,17 @@ export function SupportDraftView({
 
               <div className="rounded-[14px] border border-[#E6EAF2] bg-white p-4">
                 <p className="text-[13px] font-semibold text-[#1A1F2C]">
-                  Request summary
+                  {copy.recordSummaryTitle}
                 </p>
                 <dl className="mt-3 divide-y divide-[#EDF0F5] text-[13px]">
-                  {payload.fields.map((field) => (
+                  {fields.map((field) => (
                     <div
                       key={field.label}
                       className="flex items-baseline justify-between gap-3 py-2"
                     >
                       <dt className="text-[#5B6472]">{field.label}</dt>
                       <dd
-                        className={`font-semibold text-[#1A1F2C] ${
+                        className={`text-right font-semibold text-[#1A1F2C] ${
                           field.tabular ? 'tabular-nums' : ''
                         }`}
                       >
@@ -239,46 +221,38 @@ export function SupportDraftView({
                   ))}
                 </dl>
                 <p className="mt-3 border-t border-[#EDF0F5] pt-3 text-[12.5px] leading-relaxed text-[#343B48]">
-                  <span className="font-semibold text-[#1A1F2C]">
-                    Issue summary:{' '}
-                  </span>
-                  {payload.issueContext}
+                  {issueContext}
                 </p>
                 {merchantNote.trim() && (
                   <p className="mt-2 border-t border-[#EDF0F5] pt-2 text-[12.5px] leading-relaxed text-[#343B48]">
                     <span className="font-semibold text-[#1A1F2C]">
-                      Your note:{' '}
+                      {ext.savedRequests.notePrefix}:{' '}
                     </span>
                     {merchantNote.trim()}
                   </p>
                 )}
               </div>
-
-              <div className="rounded-[12px] border border-[#E6EAF2] bg-[#F4F6FA] p-3.5 text-[12px] leading-relaxed text-[#5B6472]">
-                Closing this saved request does not change the underlying payment or settlement status.
-              </div>
             </section>
           ) : (
-            /* Step 1: Review Prefilled Context */
-            <section aria-label="Review prefilled details" className="space-y-4">
+            <section aria-label={copy.recordSummaryTitle} className="space-y-4">
               <div
                 data-tour="support-draft-card"
                 className="scroll-mt-20 rounded-[14px] border border-[#E6EAF2] bg-white p-4"
               >
                 <div className="flex items-center gap-2 text-[14px] font-semibold text-[#1A1F2C]">
                   <CheckCircle2 className="h-[18px] w-[18px] text-[#0B6B4F]" strokeWidth={2} />
-                  <span>Prefilled reference details</span>
+                  <span>{copy.recordSummaryTitle}</span>
                 </div>
 
                 <dl className="mt-3 divide-y divide-[#EDF0F5] text-[13.5px]">
-                  {payload.fields.map((field) => (
+                  {fields.map((field) => (
                     <div
                       key={field.label}
                       className="flex items-baseline justify-between gap-3 py-2.5"
                     >
                       <dt className="text-[#5B6472]">{field.label}</dt>
                       <dd
-                        className={`font-semibold text-[#1A1F2C] ${
+                        className={`text-right font-semibold text-[#1A1F2C] ${
                           field.tabular ? 'tabular-nums' : ''
                         }`}
                       >
@@ -290,44 +264,36 @@ export function SupportDraftView({
               </div>
 
               <div className="rounded-[14px] border border-[#E6EAF2] bg-white p-4">
-                <h3 className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                  Issue context
-                </h3>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-[#343B48] tabular-nums">
-                  {payload.issueContext}
+                <p className="text-[13px] leading-relaxed text-[#343B48] tabular-nums">
+                  {issueContext}
                 </p>
 
                 <label
                   htmlFor="merchant-draft-note"
                   className="mt-4 block text-[12.5px] font-medium text-[#5B6472]"
                 >
-                  Additional note (optional)
+                  {copy.noteLabel}
                 </label>
                 <textarea
                   id="merchant-draft-note"
                   rows={2}
                   value={merchantNote}
                   onChange={(e) => setMerchantNote(e.target.value)}
-                  placeholder="Add any detail you want to keep with this request..."
+                  placeholder={copy.notePlaceholder}
                   className="mt-1.5 w-full resize-none rounded-[10px] border border-[#DCE3EE] bg-[#F5F7FA] p-3 text-[13px] text-[#1A1F2C] placeholder:text-[#7B8494] focus:border-[#1349C5] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div className="flex items-start gap-2.5 rounded-[12px] border border-[#E6EAF2] bg-[#F4F6FA] p-3.5 text-[12px] leading-relaxed text-[#5B6472]">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={1.9} />
-                <div>
-                  <p className="font-semibold text-[#1A1F2C]">Before you save</p>
-                  <p className="mt-0.5">
-                    Saving keeps this request under Help &amp; Support → VIEW TICKETS so you can reopen or edit it anytime. Requests saved here are not submitted to HDFC Bank yet, and the underlying issue stays open.
-                  </p>
-                </div>
+                <p>{copy.localOnlyBanner}</p>
               </div>
             </section>
           )}
         </div>
       </div>
 
-      {/* Collapsed right-edge Ask Vyapar sparkle button preserving draft context */}
+      {/* Collapsed right-edge Ask Vyapar sparkle button */}
       <div
         className={`pointer-events-none fixed inset-x-0 z-30 ${
           showDemoStatus ? 'bottom-[184px]' : 'bottom-[82px]'
@@ -337,7 +303,7 @@ export function SupportDraftView({
           <button
             type="button"
             onClick={onOpenAskVyapar}
-            aria-label="Ask Vyapar"
+            aria-label={copy.askVyaparAboutDraft || t.common.askVyapar}
             className="pointer-events-auto ask-vyapar-gradient flex h-[44px] w-[46px] items-center justify-center rounded-l-full pl-1 text-white shadow-[0_6px_16px_rgba(11,76,224,0.28)] transition-transform duration-150 hover:brightness-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4CE0]/50 focus-visible:ring-offset-2"
           >
             <Sparkles className="h-[19px] w-[19px]" strokeWidth={1.9} />
@@ -358,7 +324,7 @@ export function SupportDraftView({
                 onClick={() => setShowDemoStatus(false)}
                 className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-[#1349C5] bg-white px-4 text-[13.5px] font-semibold text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
               >
-                Edit request
+                {copy.reopenPreviewCta}
               </button>
               {onCloseLocalPreview && (
                 <button
@@ -369,7 +335,7 @@ export function SupportDraftView({
                   }}
                   className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[13.5px] font-semibold text-[#343B48] transition-colors duration-150 hover:bg-[#F5F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
                 >
-                  Close saved request
+                  {copy.markClosedPreviewCta}
                 </button>
               )}
               <button
@@ -386,7 +352,7 @@ export function SupportDraftView({
               onClick={handleConfirm}
               className="flex h-12 w-full items-center justify-center rounded-[10px] bg-[#0B3CB8] px-5 text-[14.5px] font-semibold text-white transition-colors duration-150 hover:bg-[#093299] active:bg-[#07277A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B3CB8]/50 focus-visible:ring-offset-2"
             >
-              Save request
+              {copy.saveLocallyCta}
             </button>
           )}
         </div>

@@ -21,7 +21,9 @@ import {
   type ConfirmedSupplierContext,
   type UploadSourceKind,
 } from '../../data/connectedContext';
-import { CLOSING_PERSONAS, type MerchantPersonaId } from '../../data/dailyClosing';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { LanguageSelector } from '../shell/LanguageSelector';
+import { type MerchantPersonaId } from '../../data/dailyClosing';
 
 interface ConnectedContextSheetProps {
   personaId: MerchantPersonaId;
@@ -51,7 +53,9 @@ export function ConnectedContextSheet({
   onDisconnectContext,
   onClose,
 }: ConnectedContextSheetProps) {
-  const persona = CLOSING_PERSONAS[personaId];
+  const { t, ext } = useLanguage();
+  const c = ext.connectedContext;
+  const localizedPersona = ext.closingExt.personas[personaId];
   const isSolo = personaId === 'solo_pharmacy';
 
   const [soloDraft, setSoloDraft] = useState<SoloDraftState>({ stage: 'idle' });
@@ -162,23 +166,26 @@ export function ConnectedContextSheet({
         </div>
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#EDF0F5] px-4 pb-3 pt-1 md:px-6">
+        <div className="flex items-start justify-between gap-2 border-b border-[#EDF0F5] px-4 pb-3 pt-1 md:px-6">
           <div className="min-w-0">
             <h2 className="text-[16.5px] font-bold text-[#1A1F2C]">
-              Connected Business Context
+              {c.title}
             </h2>
             <p className="mt-0.5 text-[12px] text-[#5B6472]">
-              {persona.shortLabel}
+              {localizedPersona.shortLabel}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
-          >
-            <X className="h-5 w-5" strokeWidth={2} />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <LanguageSelector variant="onLight" />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={c.closeAria}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+            >
+              <X className="h-5 w-5" strokeWidth={2} />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -196,37 +203,35 @@ export function ConnectedContextSheet({
                     strokeWidth={2.2}
                   />
                   <p className="text-[13.5px] font-semibold text-[#0B6B4F]">
-                    {confirmedContext.connectionStatus}
+                    {c.addedBadge}
                   </p>
                 </div>
                 <span className="rounded-[6px] border border-[#B6D9CA] bg-white px-2 py-0.5 text-[11px] font-medium text-[#343B48]">
-                  {confirmedContext.sourceType === 'upload'
-                    ? 'Uploaded info'
-                    : 'Accounting preview'}
+                  {c.savedHeading}
                 </span>
               </div>
 
               <dl className="grid grid-cols-1 gap-2 border-t border-[#D6EBE2] pt-3 text-[13px] sm:grid-cols-2">
                 <div>
-                  <dt className="text-[11.5px] text-[#5B6472]">Supplier name</dt>
+                  <dt className="text-[11.5px] text-[#5B6472]">{c.supplierLabel}</dt>
                   <dd className="font-semibold text-[#1A1F2C]">
                     {confirmedContext.supplierName}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11.5px] text-[#5B6472]">Amount payable</dt>
+                  <dt className="text-[11.5px] text-[#5B6472]">{c.amountLabel}</dt>
                   <dd className="font-bold text-[#1A1F2C] tabular-nums">
                     {confirmedContext.amountFormatted}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11.5px] text-[#5B6472]">Due date</dt>
+                  <dt className="text-[11.5px] text-[#5B6472]">{c.dueDateLabel}</dt>
                   <dd className="font-medium text-[#1A1F2C]">
                     {confirmedContext.dueDate}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11.5px] text-[#5B6472]">Source</dt>
+                  <dt className="text-[11.5px] text-[#5B6472]">{c.sourceLabel}</dt>
                   <dd className="font-medium text-[#1A1F2C]">
                     {confirmedContext.sourceLabel}
                   </dd>
@@ -235,13 +240,13 @@ export function ConnectedContextSheet({
 
               {confirmedContext.selectedFileName && (
                 <p className="text-[11.5px] text-[#5B6472]">
-                  File: {confirmedContext.selectedFileName}
+                  {c.chooseSampleFile}: {confirmedContext.selectedFileName}
                 </p>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D6EBE2] pt-3">
                 <p className="text-[11.5px] text-[#343B48]">
-                  Available in Ask Vyapar and Daily Closing summary (not subtracted from collections).
+                  {c.noPaymentNote}
                 </p>
                 <button
                   type="button"
@@ -249,7 +254,7 @@ export function ConnectedContextSheet({
                   className="inline-flex items-center gap-1 rounded-[8px] border border-[#D4DAE4] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#343B48] transition-colors hover:border-[#C93B3B] hover:text-[#C93B3B]"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
-                  <span>Disconnect / reset</span>
+                  <span>{c.removeContextCta}</span>
                 </button>
               </div>
             </section>
@@ -290,19 +295,19 @@ export function ConnectedContextSheet({
 
                   <dl className="grid grid-cols-1 gap-2.5 rounded-[10px] border border-[#EFE3CC] bg-white p-3 text-[13px] sm:grid-cols-3">
                     <div>
-                      <dt className="text-[11.5px] text-[#5B6472]">Supplier</dt>
+                      <dt className="text-[11.5px] text-[#5B6472]">{c.supplierLabel}</dt>
                       <dd className="font-semibold text-[#1A1F2C]">
                         {SOLO_SAMPLE_EXTRACTION.supplierName}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11.5px] text-[#5B6472]">Amount due</dt>
+                      <dt className="text-[11.5px] text-[#5B6472]">{c.amountLabel}</dt>
                       <dd className="font-bold text-[#1A1F2C] tabular-nums">
                         {SOLO_SAMPLE_EXTRACTION.amountFormatted}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11.5px] text-[#5B6472]">Due date</dt>
+                      <dt className="text-[11.5px] text-[#5B6472]">{c.dueDateLabel}</dt>
                       <dd className="font-medium text-[#1A1F2C]">
                         {SOLO_SAMPLE_EXTRACTION.dueDate}
                       </dd>
@@ -310,7 +315,7 @@ export function ConnectedContextSheet({
                   </dl>
 
                   <p className="text-[11.5px] text-[#5B6472]">
-                    Separate from the ₹6,450 Daily Closing reminder.
+                    {c.notConnectedNote}
                   </p>
 
                   <div className="flex flex-wrap gap-2">
@@ -319,14 +324,14 @@ export function ConnectedContextSheet({
                       onClick={handleConfirmSolo}
                       className="inline-flex h-10 flex-1 items-center justify-center rounded-[8px] bg-[#082468] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#0B3087]"
                     >
-                      Confirm &amp; save to context
+                      {c.confirmAddCta}
                     </button>
                     <button
                       type="button"
                       onClick={handleCancelSolo}
                       className="inline-flex h-10 items-center justify-center rounded-[8px] border border-[#D4DAE4] bg-white px-4 text-[13px] font-semibold text-[#343B48] transition-colors hover:bg-[#F5F7FA]"
                     >
-                      Cancel
+                      {t.common.cancel}
                     </button>
                   </div>
                 </div>
@@ -353,10 +358,14 @@ export function ConnectedContextSheet({
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                              {option.label}
+                              {option.id === 'supplier_bill'
+                                ? c.sourceUploadTitle
+                                : c.sourceKhatabookTitle}
                             </p>
                             <p className="mt-0.5 text-[11.5px] text-[#5B6472]">
-                              Select a file or try the sample bill.
+                              {option.id === 'supplier_bill'
+                                ? c.sourceUploadSub
+                                : c.sourceKhatabookSub}
                             </p>
                             <div className="mt-2.5 flex flex-wrap gap-2">
                               <button
@@ -370,7 +379,7 @@ export function ConnectedContextSheet({
                                 }
                                 className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[#1349C5] px-3 text-[12px] font-semibold text-white hover:bg-[#0F3DAA]"
                               >
-                                <span>Use sample file</span>
+                                <span>{c.chooseSampleFile}</span>
                               </button>
                               <button
                                 type="button"
@@ -383,7 +392,7 @@ export function ConnectedContextSheet({
                                 className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[#C9D6EC] bg-white px-3 text-[12px] font-semibold text-[#1349C5] hover:bg-[#EEF3FC]"
                               >
                                 <Upload className="h-3.5 w-3.5" strokeWidth={2} />
-                                <span>Choose file</span>
+                                <span>{c.sourceUploadTitle}</span>
                               </button>
                             </div>
                           </div>
@@ -514,9 +523,7 @@ export function ConnectedContextSheet({
           {/* Honest prototype boundary notice */}
           <div className="flex items-start gap-2 rounded-[10px] border border-[#E2E6EE] bg-[#F5F7FA] p-3 text-[11.5px] leading-relaxed text-[#5B6472]">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={2} />
-            <p>
-              Supplier information shown here is based on the selected sample file or information provided. It is not automatically synchronised with your accounting software.
-            </p>
+            <p>{c.introNote}</p>
           </div>
         </div>
 
@@ -526,7 +533,7 @@ export function ConnectedContextSheet({
             onClick={onClose}
             className="flex h-11 w-full items-center justify-center rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[14px] font-semibold text-[#1A1F2C] hover:bg-[#F5F7FA]"
           >
-            Done
+            {c.doneCta}
           </button>
         </footer>
       </div>

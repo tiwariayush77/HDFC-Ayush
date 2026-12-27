@@ -130,7 +130,7 @@ export function CrossSellMatrixDrawer({
                 </strong>
                 {decision.allowed && decision.recommendation
                   ? `Showing 1 card (${decision.recommendation.title}).`
-                  : 'Recommendations paused — non-promotional status shown.'}
+                  : 'Offers kept out of the way — reason-specific notice shown.'}
               </p>
             </div>
 

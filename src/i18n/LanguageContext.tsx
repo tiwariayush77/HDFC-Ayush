@@ -10,20 +10,28 @@ import {
   DEFAULT_LANGUAGE,
   LANGUAGE_STORAGE_KEY,
   TRANSLATIONS,
+  TRANSLATION_EXTENSIONS,
   getLanguageOption,
   isLanguageCode,
   type LanguageCode,
   type LanguageOption,
   type TranslationBundle,
+  type TranslationExtension,
 } from './index';
 
 export { LANGUAGE_OPTIONS, formatTemplate } from './index';
-export type { LanguageCode, LanguageOption, TranslationBundle } from './index';
+export type {
+  LanguageCode,
+  LanguageOption,
+  TranslationBundle,
+  TranslationExtension,
+} from './index';
 
 interface LanguageContextValue {
   language: LanguageCode;
   languageMeta: LanguageOption;
   t: TranslationBundle;
+  ext: TranslationExtension;
   setLanguage: (code: LanguageCode) => void;
 }
 
@@ -71,6 +79,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({
       language,
       languageMeta,
       t: TRANSLATIONS[language],
+      ext: TRANSLATION_EXTENSIONS[language],
       setLanguage,
     }),
     [language, languageMeta, setLanguage],

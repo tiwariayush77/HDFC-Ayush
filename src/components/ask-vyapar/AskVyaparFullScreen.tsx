@@ -18,7 +18,11 @@ import type {
   AskVyaparMessage,
   ScreenAssistantContext,
 } from '../../types/askVyapar';
-import { FULL_SCREEN_TRY_ASKING, SCREEN_LABELS } from '../../utils/askVyaparEngine';
+import {
+  FULL_SCREEN_TRY_ASKING,
+  getLocalizedScreenLabel,
+} from '../../utils/askVyaparEngine';
+import { LanguageSelector } from '../shell/LanguageSelector';
 import { AskVyaparActivityFeed } from './AskVyaparActivityFeed';
 import { AskVyaparConversation } from './AskVyaparConversation';
 import type { PreviousConversationSummary } from './AskVyaparHalfSheet';
@@ -51,15 +55,12 @@ export function AskVyaparFullScreen({
   onClose,
   onActionNotice,
 }: AskVyaparFullScreenProps) {
-  const { language, t } = useLanguage();
+  const { language, t, ext } = useLanguage();
   const [input, setInput] = useState('');
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
 
   const isViewingPrevious = viewingContextId !== context.screenId;
-  const screenLabelsMap = t.askVyapar.screens as Record<string, string>;
-  const viewingLabel =
-    screenLabelsMap[viewingContextId] ??
-    (viewingContextId.startsWith('help') ? t.help.title : SCREEN_LABELS[viewingContextId]);
+  const viewingLabel = getLocalizedScreenLabel(viewingContextId, language);
 
   const tryAskingChips =
     language === 'en'
@@ -115,6 +116,7 @@ export function AskVyaparFullScreen({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            <LanguageSelector variant="onLight" />
             <button
               type="button"
               onClick={() => setShowHistoryPanel((prev) => !prev)}
@@ -144,7 +146,9 @@ export function AskVyaparFullScreen({
               {t.askVyapar.previousChats}
             </p>
             {previousConversations.length === 0 ? (
-              <p className="mt-1 text-[#5B6472]">—</p>
+              <p className="mt-1 text-[#5B6472]">
+                {ext.notices.noPreviousConversations}
+              </p>
             ) : (
               <ul className="mt-2 space-y-1.5">
                 {previousConversations.map((entry) => (
@@ -264,13 +268,13 @@ export function AskVyaparFullScreen({
 
         {/* Conversation View box */}
         <section
-          aria-label="Conversation View"
+          aria-label={ext.notices.conversationHeading}
           className="rounded-[14px] border border-[#DCE3EE] bg-white p-4"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[13.5px] font-semibold text-[#1349C5]">
-                Conversation
+                {ext.notices.conversationHeading}
               </h2>
               <span className="rounded-[5px] border border-[#D4DAE4] px-1.5 py-0.5 text-[11px] font-medium text-[#343B48]">
                 {viewingLabel}
@@ -281,7 +285,7 @@ export function AskVyaparFullScreen({
           {isViewingPrevious && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#D4E0F5] bg-[#F3F7FE] px-3 py-2 text-[12px] text-[#343B48]">
               <span>
-                {formatTemplate(t.askVyapar.continuingFrom, { screen: viewingLabel })}
+                {formatTemplate(t.askVyapar.continuingFrom, { from: viewingLabel })}
                 {' · '}
                 {formatTemplate(t.askVyapar.currentScreen, { screen: context.screenLabel })}
               </span>

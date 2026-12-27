@@ -24,7 +24,7 @@ export function TransactionView({
   onOpenSupportDraft,
   onOpenResolver,
 }: TransactionViewProps) {
-  const { t } = useLanguage();
+  const { t, ext } = useLanguage();
   const [inspectOpen, setInspectOpen] = useState(false);
   const trackerRef = useRef<HTMLDivElement | null>(null);
 
@@ -85,17 +85,17 @@ export function TransactionView({
       </div>
 
       {/* Case A — Isolated Illustrative Scenario */}
-      <section aria-label={CASE_A_TRANSACTION.classification} className="space-y-4">
+      <section aria-label={ext.caseMeta.caseA.classification} className="space-y-4">
         <article
           data-tour="transaction-payment"
           className="rounded-[14px] border border-[#E2D2B6] bg-[#FFFBF2] p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-[#8A4A06]">
-              {CASE_A_TRANSACTION.classification}
+              {ext.caseMeta.caseA.classification}
             </span>
             <span className="text-[12px] font-semibold text-[#B45309]">
-              {CASE_A_TRANSACTION.summaryStatus}
+              {ext.caseMeta.caseA.summaryStatus}
             </span>
           </div>
 
@@ -157,7 +157,7 @@ export function TransactionView({
                 {t.transaction.whatThisMeans}
               </h2>
               <p className="mt-1 text-[13px] leading-relaxed text-[#343B48]">
-                {CASE_A_TRANSACTION.merchantImplication}
+                {ext.caseMeta.caseA.merchantImplication}
               </p>
             </div>
           </div>

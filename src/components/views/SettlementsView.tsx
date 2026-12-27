@@ -26,7 +26,7 @@ export function SettlementsView({
   onOpenSupportDraft,
   onOpenResolver,
 }: SettlementsViewProps) {
-  const { t } = useLanguage();
+  const { t, ext } = useLanguage();
   const [inspectOpen, setInspectOpen] = useState(false);
   const showDiscrepancy = inspectOpen || tourInspectOpen;
   const reconciliationRef = useRef<HTMLDivElement | null>(null);
@@ -93,17 +93,17 @@ export function SettlementsView({
       </div>
 
       {/* Case B — Isolated Illustrative Scenario */}
-      <section aria-label={CASE_B_SETTLEMENT.classification} className="space-y-4">
+      <section aria-label={ext.caseMeta.caseB.classification} className="space-y-4">
         <article
           data-tour="settlement-summary"
           className="rounded-[14px] bg-[#082468] p-4 text-white shadow-[0_2px_8px_rgba(8,36,104,0.16)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-[#DCE6FA]">
-              {CASE_B_SETTLEMENT.classification}
+              {ext.caseMeta.caseB.classification}
             </span>
             <span className="text-[12px] font-semibold text-[#FBD38D]">
-              {CASE_B_SETTLEMENT.summaryStatus}
+              {ext.caseMeta.caseB.summaryStatus}
             </span>
           </div>
 

@@ -174,11 +174,22 @@ export type CrossSellSuppressionCode =
   | 'rule_5_not_eligible'
   | 'no_verified_product_for_screen';
 
+export type SuppressionDisplayKey =
+  | 'open_support_request'
+  | 'pending_upi_payment'
+  | 'settlement_difference'
+  | 'pending_and_settlement'
+  | 'active_journey'
+  | 'recent_dismissal'
+  | 'frequency_limit'
+  | 'no_eligible_offer';
+
 export interface CrossSellDecision {
   allowed: boolean;
   recommendation: CrossSellRecommendation | null;
   suppressionCodes: CrossSellSuppressionCode[];
   suppressionReasons: string[];
+  suppressionDisplayKey?: SuppressionDisplayKey;
   eligibilityExplanation: string;
   statusSummary: string;
   activeScenarioHint: string;
@@ -370,42 +381,49 @@ export function evaluateCrossSellEligibility(
 
   if (suppressionCodes.length > 0) {
     const primaryReason = suppressionReasons[0];
+    let suppressionDisplayKey: SuppressionDisplayKey = 'no_eligible_offer';
     let merchantSummary =
-      'Recommendations are temporarily paused while your current request is handled.';
+      'There are no relevant offers to show at the moment.';
 
-    if (suppressionCodes.includes('rule_2_unresolved_issue')) {
-      if (input.hasActiveSupportDraft) {
-        merchantSummary =
-          'Recommendations are paused while your saved support request is open.';
-      } else if (input.unresolvedCaseA && input.unresolvedCaseB) {
-        merchantSummary =
-          'Recommendations are paused while your pending payment and settlement difference remain open.';
-      } else if (input.unresolvedCaseA) {
-        merchantSummary =
-          'Recommendations are paused while your pending ₹150 UPI payment remains open.';
-      } else {
-        merchantSummary =
-          'Recommendations are paused while your ₹122 settlement difference remains open.';
-      }
-    } else if (suppressionCodes.includes('rule_3_active_journey')) {
+    // Strict priority order:
+    // 1. Unresolved support request
+    // 2. Unresolved payment or settlement issue
+    // 3. Active journey
+    // 4. Recent dismissal or cooldown
+    // 5. Frequency limit
+    // 6. No eligible offer (incl. slot/screen fallback)
+    if (input.hasActiveSupportDraft) {
+      suppressionDisplayKey = 'open_support_request';
       merchantSummary =
-        'Recommendations are paused while you complete your current payment or support task.';
-    } else if (suppressionCodes.includes('rule_4_cooldown_or_cap')) {
-      if (dismissCount >= MAX_DISMISSALS_BEFORE_SUPPRESS) {
-        merchantSummary =
-          'Recommendations are hidden because you dismissed this offer earlier.';
-      } else if (input.cooldownActive) {
-        merchantSummary =
-          'Recommendations are temporarily paused after your recent dismissal.';
-      } else {
-        merchantSummary = 'No further recommendations will be shown in this session.';
-      }
-    } else if (suppressionCodes.includes('rule_1_max_one_per_screen')) {
-      merchantSummary = 'Only one recommendation is shown at a time.';
-    } else if (suppressionCodes.includes('rule_5_not_eligible')) {
-      merchantSummary = 'No recommendations are available right now.';
-    } else if (suppressionCodes.includes('no_verified_product_for_screen')) {
-      merchantSummary = 'Recommendations are only shown on BizView.';
+        "We'll keep business offers out of the way while you review your saved request.";
+    } else if (input.unresolvedCaseA && input.unresolvedCaseB) {
+      suppressionDisplayKey = 'pending_and_settlement';
+      merchantSummary =
+        "We'll keep offers out of the way while you review your pending payment and settlement difference.";
+    } else if (input.unresolvedCaseA) {
+      suppressionDisplayKey = 'pending_upi_payment';
+      merchantSummary =
+        "This payment needs your attention. We'll keep offers out of the way while you review it.";
+    } else if (input.unresolvedCaseB) {
+      suppressionDisplayKey = 'settlement_difference';
+      merchantSummary =
+        "We'll keep offers out of the way while you review the settlement difference.";
+    } else if (suppressionCodes.includes('rule_3_active_journey')) {
+      suppressionDisplayKey = 'active_journey';
+      merchantSummary =
+        "We'll keep offers out of the way while you complete this task.";
+    } else if (dismissCount >= MAX_DISMISSALS_BEFORE_SUPPRESS || input.cooldownActive) {
+      suppressionDisplayKey = 'recent_dismissal';
+      merchantSummary =
+        "You can explore available business services whenever you're ready.";
+    } else if (input.impressionCount >= frequencyCap) {
+      suppressionDisplayKey = 'frequency_limit';
+      merchantSummary =
+        "You can explore available business services whenever you're ready.";
+    } else {
+      suppressionDisplayKey = 'no_eligible_offer';
+      merchantSummary =
+        'There are no relevant offers to show at the moment.';
     }
 
     return {
@@ -413,9 +431,10 @@ export function evaluateCrossSellEligibility(
       recommendation: null,
       suppressionCodes: Array.from(new Set(suppressionCodes)),
       suppressionReasons,
+      suppressionDisplayKey,
       eligibilityExplanation: primaryReason,
       statusSummary: merchantSummary,
-      activeScenarioHint: 'Promotions paused.',
+      activeScenarioHint: 'Offers kept aside.',
       inputsUsed,
     };
   }

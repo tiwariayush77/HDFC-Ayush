@@ -8,12 +8,12 @@ import {
   X,
 } from 'lucide-react';
 import type { ConfirmedSupplierContext } from '../../data/connectedContext';
+import { useLanguage } from '../../i18n/LanguageContext';
 import {
   CLOSING_LANGUAGES,
   CLOSING_PERSONAS,
   CLOSING_SCHEDULE_PRESETS,
   formatTime12Hour,
-  type ClosingLanguage,
   type ClosingScheduleState,
   type MerchantPersonaId,
 } from '../../data/dailyClosing';
@@ -35,54 +35,10 @@ interface DailyClosingSheetProps {
   onClose: () => void;
 }
 
-const SHEET_COPY: Record<
-  ClosingLanguage,
-  {
-    summaryTab: string;
-    scheduleTab: string;
-    languageLabel: string;
-    timeLabel: string;
-    presetsLabel: string;
-    pendingOnlyLabel: string;
-    staffToggleLabel: string;
-    saveButton: string;
-  }
-> = {
-  en: {
-    summaryTab: 'Closing summary',
-    scheduleTab: 'Schedule & language',
-    languageLabel: 'Closing language',
-    timeLabel: 'Daily closing time',
-    presetsLabel: 'Quick presets',
-    pendingOnlyLabel: 'Only remind when a payment or settlement is pending',
-    staffToggleLabel: 'Include staff-wise breakdown in daily closing',
-    saveButton: 'Save schedule',
-  },
-  hi: {
-    summaryTab: 'Closing summary',
-    scheduleTab: 'Schedule & language',
-    languageLabel: 'Bhasha chunein',
-    timeLabel: 'Closing ka samay',
-    presetsLabel: 'Preset options',
-    pendingOnlyLabel: 'Sirf pending payment ya settlement par yaad dilayein',
-    staffToggleLabel: 'Closing summary mein staff-wise breakdown dikhayein',
-    saveButton: 'Schedule save karein',
-  },
-  ta: {
-    summaryTab: 'முடிவு சுருக்கம்',
-    scheduleTab: 'நேரம் மற்றும் மொழி',
-    languageLabel: 'மொழியைத் தேர்ந்தெடுக்கவும்',
-    timeLabel: 'தினசரி முடிவு நேரம்',
-    presetsLabel: 'விரைவு விருப்பங்கள்',
-    pendingOnlyLabel: 'நிலுவையில் உள்ள கட்டணம் இருந்தால் மட்டும் நினைவூட்டவும்',
-    staffToggleLabel: 'பணியாளர் வாரியான விவரங்களைச் சேர்க்கவும்',
-    saveButton: 'நேரத்தைச் சேமிக்கவும்',
-  },
-};
-
 /**
  * Embedded bottom sheet for Daily Closing Summary and Vernacular Schedule.
  * Reuses existing HDFC SmartHub bottom-sheet chrome; zero real WhatsApp delivery claims.
+ * Global UI language (useLanguage) is independent from outgoing closing message language (schedule.language).
  */
 export function DailyClosingSheet({
   initialTab,
@@ -98,6 +54,7 @@ export function DailyClosingSheet({
   onOpenConnectedContext,
   onClose,
 }: DailyClosingSheetProps) {
+  const { t, ext } = useLanguage();
   const [activeTab, setActiveTab] = useState<ClosingSheetTab>(initialTab);
 
   useEffect(() => {
@@ -105,7 +62,8 @@ export function DailyClosingSheet({
   }, [initialTab]);
 
   const persona = CLOSING_PERSONAS[personaId];
-  const copy = SHEET_COPY[schedule.language];
+  const s = ext.closingExt.sheet;
+  const localizedPersona = ext.closingExt.personas[personaId];
   const isMultiStaff = persona.id === 'multi_staff_hardware';
 
   return (
@@ -113,7 +71,7 @@ export function DailyClosingSheet({
       className="fixed inset-0 z-50 flex flex-col justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label="Daily closing summary and schedule"
+      aria-label={s.title}
     >
       <button
         type="button"
@@ -137,16 +95,16 @@ export function DailyClosingSheet({
         <div className="flex items-start justify-between gap-3 px-4 pb-3 pt-1 md:px-6">
           <div className="min-w-0">
             <h2 className="text-[16.5px] font-bold text-[#1A1F2C]">
-              Daily Closing · {persona.shortLabel}
+              {s.title} · {localizedPersona.shortLabel}
             </h2>
             <p className="mt-0.5 text-[12px] text-[#5B6472]">
-              Separate from 22 Dec daily sales total
+              {s.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={s.closeAria}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
           >
             <X className="h-5 w-5" strokeWidth={2} />
@@ -165,7 +123,7 @@ export function DailyClosingSheet({
                   : 'text-[#5B6472] hover:text-[#1A1F2C]'
               }`}
             >
-              {copy.summaryTab}
+              {s.summaryTab}
             </button>
             <button
               type="button"
@@ -176,7 +134,7 @@ export function DailyClosingSheet({
                   : 'text-[#5B6472] hover:text-[#1A1F2C]'
               }`}
             >
-              {copy.scheduleTab}
+              {s.scheduleTab}
             </button>
           </div>
         </div>
@@ -188,27 +146,27 @@ export function DailyClosingSheet({
               {/* Hero collection summary */}
               <div className="rounded-[14px] bg-[#082468] p-4 text-white">
                 <p className="text-[12px] text-[#CFD9F0]">
-                  Today&apos;s total collections · {persona.businessName}
+                  {s.totalCollected} · {persona.businessName}
                 </p>
                 <p className="mt-1 text-[28px] font-bold leading-none tabular-nums">
                   {persona.totalCollectedFormatted}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-white/15 pt-3 text-[13px] tabular-nums">
                   <span>
-                    <span className="text-[#CFD9F0]">UPI: </span>
+                    <span className="text-[#CFD9F0]">{s.upiCollections}: </span>
                     <strong>{persona.upiFormatted}</strong>
                   </span>
                   <span>
-                    <span className="text-[#CFD9F0]">Card: </span>
+                    <span className="text-[#CFD9F0]">{s.cardCollections}: </span>
                     <strong>{persona.cardFormatted}</strong>
                   </span>
                 </div>
               </div>
 
-              {/* Localized message preview */}
+              {/* Localized message preview (uses outgoing schedule.language, independent from app UI language) */}
               <div className="rounded-[12px] border border-[#DCE5F5] bg-[#F4F7FD] p-3.5">
                 <p className="text-[11.5px] font-semibold text-[#1349C5]">
-                  Closing summary preview ({schedule.language.toUpperCase()})
+                  {s.previewTab} ({ext.closingExt.languages[schedule.language]})
                 </p>
                 <p className="mt-1 text-[13px] leading-relaxed text-[#1A1F2C]">
                   {persona.closingMessage[schedule.language]}
@@ -218,36 +176,36 @@ export function DailyClosingSheet({
                   onClick={onOpenWhatsAppPreview}
                   className="mt-2 text-[12px] font-semibold text-[#0B6B4F] underline underline-offset-2 hover:opacity-80"
                 >
-                  Preview WhatsApp alert
+                  {t.closing.previewAlertCta}
                 </button>
               </div>
 
-              {/* Pending payment / settlement concern — clearly distinct from collections & payables */}
+              {/* Pending payment / settlement concern */}
               <div className="rounded-[12px] border border-[#E6EAF2] bg-[#F8F9FC] p-3.5 text-[12.5px]">
                 <p className="font-semibold text-[#1A1F2C]">
-                  Pending concern
+                  {t.closing.counterCheckPending}
                 </p>
                 <p className="mt-0.5 text-[#5B6472]">
                   {persona.pendingAlert[schedule.language]}
                 </p>
               </div>
 
-              {/* Stage 7.2C Connected Business Context — separate from collections & ₹6,450 reminder */}
+              {/* Connected Business Context — separate from collections & ₹6,450 reminder */}
               {confirmedContext ? (
                 <div className="rounded-[12px] border border-[#BCE0D2] bg-[#F2FAF6] p-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-[11.5px] font-semibold text-[#0B6B4F]">
-                        Supplier payable · {confirmedContext.sourceLabel}
+                        {t.closing.connectedContext} · {confirmedContext.sourceLabel}
                       </p>
                       <p className="mt-0.5 text-[13.5px] font-semibold text-[#1A1F2C]">
                         {confirmedContext.supplierName}
                       </p>
                       <p className="mt-0.5 text-[12px] text-[#343B48]">
-                        Due: {confirmedContext.dueDate} · Status: {confirmedContext.connectionStatus}
+                        {ext.connectedContext.dueDateLabel}: {confirmedContext.dueDate}
                       </p>
                       <p className="mt-1 text-[11.5px] text-[#5B6472]">
-                        Tracked separately — not paid and not subtracted from today&apos;s collections.
+                        {s.separateNote}
                       </p>
                     </div>
                     <span className="shrink-0 text-[15px] font-bold text-[#1A1F2C] tabular-nums">
@@ -260,7 +218,7 @@ export function DailyClosingSheet({
                       onClick={onOpenConnectedContext}
                       className="mt-2 text-[12px] font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
                     >
-                      Manage connected context
+                      {s.manageConnectedContextCta}
                     </button>
                   )}
                 </div>
@@ -268,32 +226,32 @@ export function DailyClosingSheet({
                 onOpenConnectedContext && (
                   <div className="flex items-center justify-between gap-3 rounded-[12px] border border-dashed border-[#C9D6EC] bg-white px-3.5 py-3 text-[12.5px]">
                     <span className="text-[#5B6472]">
-                      No connected supplier payable yet.
+                      {t.closing.connectedContext}
                     </span>
                     <button
                       type="button"
                       onClick={onOpenConnectedContext}
                       className="shrink-0 font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
                     >
-                      Add supplier info
+                      {s.addConnectedContextCta}
                     </button>
                   </div>
                 )
               )}
 
-              {/* Solo-owner optional existing Stage 7.2B reminder (never overwritten by Stage 7.2C) */}
+              {/* Solo-owner optional existing reminder */}
               {!isMultiStaff && persona.supplierReminder && (
                 <div className="rounded-[12px] border border-[#E2D2B6] bg-[#FFFBF2] p-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-[12px] font-semibold text-[#8A4A06]">
-                        {persona.supplierReminder.label}
+                        {s.supplierReminderTitle}
                       </p>
                       <p className="mt-0.5 text-[13px] font-medium text-[#1A1F2C]">
-                        {persona.supplierReminder.vendor}
+                        {ext.closingExt.personas.solo_pharmacy.supplierVendor}
                       </p>
                       <p className="mt-0.5 text-[11.5px] text-[#5B6472]">
-                        {persona.supplierReminder.note}
+                        {ext.closingExt.personas.solo_pharmacy.supplierNote}
                       </p>
                     </div>
                     <span className="shrink-0 text-[15px] font-bold text-[#1A1F2C] tabular-nums">
@@ -310,10 +268,10 @@ export function DailyClosingSheet({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                        Staff-wise closing review (4 counters)
+                        {s.counterChecklistTitle}
                       </h3>
                       <span className="text-[11.5px] text-[#5B6472]">
-                        Tap to toggle review
+                        {s.markReviewed}
                       </span>
                     </div>
 
@@ -334,8 +292,9 @@ export function DailyClosingSheet({
                                 </span>
                               </p>
                               <p className="mt-0.5 text-[12px] text-[#5B6472] tabular-nums">
-                                UPI {entry.upiFormatted} | Card {entry.cardFormatted}{' '}
-                                · {entry.transactionCount} txns
+                                {t.closing.upiLabel} {entry.upiFormatted} | {t.closing.cardLabel}{' '}
+                                {entry.cardFormatted} · {entry.transactionCount}{' '}
+                                {s.transactionsSuffix}
                               </p>
                             </div>
 
@@ -355,12 +314,12 @@ export function DailyClosingSheet({
                                 {needsCheck ? (
                                   <>
                                     <AlertCircle className="h-3.5 w-3.5" strokeWidth={2} />
-                                    <span>Needs check</span>
+                                    <span>{s.counterPending}</span>
                                   </>
                                 ) : (
                                   <>
                                     <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
-                                    <span>Reviewed</span>
+                                    <span>{s.reviewed}</span>
                                   </>
                                 )}
                               </button>
@@ -374,17 +333,19 @@ export function DailyClosingSheet({
 
               {isMultiStaff && !schedule.includeStaffBreakdown && (
                 <p className="rounded-[10px] border border-[#E6EAF2] bg-[#F8F9FC] p-3 text-[12px] text-[#5B6472]">
-                  Staff-wise breakdown is hidden in your current schedule preferences.
-                  Enable it in the Schedule &amp; language tab anytime.
+                  {s.staffBreakdownSub}
                 </p>
               )}
             </>
           ) : (
             <div className="space-y-4">
-              {/* Language selection */}
+              {/* Outgoing message language selector (all 9 languages, separate from app UI language) */}
               <div>
                 <p className="text-[12.5px] font-semibold text-[#1A1F2C]">
-                  {copy.languageLabel}
+                  {s.chooseLanguageLabel}
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-[#5B6472]">
+                  {s.chooseLanguageHint}
                 </p>
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   {CLOSING_LANGUAGES.map((lang) => {
@@ -407,10 +368,10 @@ export function DailyClosingSheet({
                         }`}
                       >
                         <span className="block text-[13px] font-semibold">
-                          {lang.label}
-                        </span>
-                        <span className="block text-[10.5px] opacity-80">
                           {lang.nativeLabel}
+                        </span>
+                        <span className="block text-[10px] opacity-75">
+                          {lang.label}
                         </span>
                       </button>
                     );
@@ -425,7 +386,7 @@ export function DailyClosingSheet({
                   className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1A1F2C]"
                 >
                   <CalendarClock className="h-4 w-4 text-[#1349C5]" strokeWidth={2} />
-                  <span>{copy.timeLabel}</span>
+                  <span>{s.closingTimeLabel}</span>
                 </label>
                 <input
                   id="closing-time-input"
@@ -444,9 +405,6 @@ export function DailyClosingSheet({
 
               {/* Preset schedules */}
               <div>
-                <p className="text-[12.5px] font-semibold text-[#1A1F2C]">
-                  {copy.presetsLabel}
-                </p>
                 <div className="mt-2 space-y-2">
                   {CLOSING_SCHEDULE_PRESETS.map((preset) => {
                     const active = schedule.timeValue === preset.timeValue;
@@ -490,7 +448,14 @@ export function DailyClosingSheet({
                     }
                     className="mt-0.5 h-4 w-4 rounded border-[#B5C0D2] text-[#1349C5] focus:ring-[#1349C5]"
                   />
-                  <span>{copy.pendingOnlyLabel}</span>
+                  <span>
+                    <span className="block font-medium text-[#1A1F2C]">
+                      {s.pendingOnlyLabel}
+                    </span>
+                    <span className="block text-[11.5px] text-[#5B6472]">
+                      {s.pendingOnlySub}
+                    </span>
+                  </span>
                 </label>
 
                 {isMultiStaff && (
@@ -507,7 +472,14 @@ export function DailyClosingSheet({
                       }
                       className="mt-0.5 h-4 w-4 rounded border-[#B5C0D2] text-[#1349C5] focus:ring-[#1349C5]"
                     />
-                    <span>{copy.staffToggleLabel}</span>
+                    <span>
+                      <span className="block font-medium text-[#1A1F2C]">
+                        {s.staffBreakdownLabel}
+                      </span>
+                      <span className="block text-[11.5px] text-[#5B6472]">
+                        {s.staffBreakdownSub}
+                      </span>
+                    </span>
                   </label>
                 )}
               </div>
@@ -515,17 +487,15 @@ export function DailyClosingSheet({
               {/* Honest delivery disclosure */}
               <div className="flex items-start gap-2 rounded-[10px] border border-[#E2E6EE] bg-[#F5F7FA] p-3 text-[12px] leading-relaxed text-[#5B6472]">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1349C5]" strokeWidth={2} />
-                <p>
-                  Saved for this session only. WhatsApp delivery is not connected yet.
-                </p>
+                <p>{s.whatsappNotConnected}</p>
               </div>
 
               {schedule.savedLabel && (
                 <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0B6B4F]">
                   <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
                   <span>
-                    Saved for {formatTime12Hour(schedule.timeValue)} (
-                    {schedule.language.toUpperCase()}). WhatsApp delivery is not connected yet.
+                    {s.savedSchedulePrefix}: {formatTime12Hour(schedule.timeValue)} (
+                    {ext.closingExt.languages[schedule.language]})
                   </span>
                 </p>
               )}
@@ -541,7 +511,7 @@ export function DailyClosingSheet({
               onClick={onSaveSchedule}
               className="flex h-11 w-full items-center justify-center rounded-[10px] bg-[#082468] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0B3087] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-1"
             >
-              {copy.saveButton}
+              {s.saveScheduleCta}
             </button>
           ) : (
             <button
@@ -549,7 +519,7 @@ export function DailyClosingSheet({
               onClick={onClose}
               className="flex h-11 w-full items-center justify-center rounded-[10px] border border-[#D4DAE4] bg-white px-4 text-[14px] font-semibold text-[#1A1F2C] transition-colors hover:bg-[#F5F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
-              Close
+              {s.doneCta}
             </button>
           )}
         </footer>

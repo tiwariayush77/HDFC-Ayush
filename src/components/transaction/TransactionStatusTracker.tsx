@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import type { TransactionStatusStep } from '../../data/caseA';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface TransactionStatusTrackerProps {
   steps: TransactionStatusStep[];
@@ -34,13 +35,21 @@ function getStepVisual(state: TransactionStatusStep['state']) {
 }
 
 /**
- * Reusable four-step transaction status tracker.
- * Visually distinguishes sample-recorded customer debit from unmatched acquirer confirmation.
+ * Reusable four-step transaction status tracker, localised across all 9 languages.
  */
 export function TransactionStatusTracker({
   steps,
   highlighted = false,
 }: TransactionStatusTrackerProps) {
+  const { ext } = useLanguage();
+  const s = ext.caseMeta.caseA.steps;
+  const localizedSteps = [
+    { label: s.initiatedLabel, detail: s.initiatedDetail, status: ext.tracker.recorded },
+    { label: s.debitedLabel, detail: s.debitedDetail, status: ext.tracker.recorded },
+    { label: s.acquirerLabel, detail: s.acquirerDetail, status: ext.tracker.notMatched },
+    { label: s.settlementLabel, detail: s.settlementDetail, status: ext.tracker.pendingConfirmation },
+  ];
+
   return (
     <div
       className={`rounded-[14px] border bg-white p-4 transition-colors duration-200 ${
@@ -50,20 +59,20 @@ export function TransactionStatusTracker({
       }`}
     >
       <h3 className="text-[15px] font-semibold text-[#1A1F2C]">
-        Payment status steps
+        {ext.tracker.heading}
       </h3>
       <p className="mt-1 text-[12.5px] leading-relaxed text-[#5B6472]">
-        Customer debit is tracked separately from final acquirer confirmation and settlement credit.
+        {ext.tracker.guidance}
       </p>
 
       <ol className="mt-5 space-y-0">
         {steps.map((step, index) => {
           const { Icon, nodeClass, lineClass, statusClass } = getStepVisual(step.state);
           const isLast = index === steps.length - 1;
+          const localized = localizedSteps[index];
 
           return (
             <li key={step.stepNumber} className="relative flex gap-3.5 pb-5 last:pb-0">
-              {/* Step icon and vertical connector */}
               <div className="flex flex-col items-center">
                 <span
                   className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${nodeClass}`}
@@ -79,18 +88,17 @@ export function TransactionStatusTracker({
                 )}
               </div>
 
-              {/* Step text content */}
               <div className="min-w-0 flex-1 pt-0.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <p className="text-[14px] font-semibold text-[#1A1F2C]">
-                    {step.stepNumber}. {step.label}
+                    {step.stepNumber}. {localized?.label ?? step.label}
                   </p>
                   <span className={`text-[12.5px] font-semibold ${statusClass}`}>
-                    {step.status}
+                    {localized?.status ?? step.status}
                   </span>
                 </div>
                 <p className="mt-1 text-[13px] leading-relaxed text-[#5B6472]">
-                  {step.detail}
+                  {localized?.detail ?? step.detail}
                 </p>
               </div>
             </li>

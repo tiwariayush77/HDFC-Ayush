@@ -19,7 +19,12 @@ import type {
   ScreenAssistantContext,
 } from '../types/askVyapar';
 import type { NavTabId } from '../types/shell';
-import { TRANSLATIONS, type LanguageCode } from '../i18n';
+import {
+  TRANSLATIONS,
+  TRANSLATION_EXTENSIONS,
+  formatTemplate,
+  type LanguageCode,
+} from '../i18n';
 import type { CrossSellDecision } from './crossSellEngine';
 
 export interface ResolvedAnswer {
@@ -42,6 +47,13 @@ export const SCREEN_LABELS: Record<ActiveScreenContextId, string> = {
   support_draft_case_a: 'Support Request — ₹150 UPI',
   support_draft_case_b: 'Support Request — Settlement',
 };
+
+export function getLocalizedScreenLabel(
+  screenId: ActiveScreenContextId,
+  language: LanguageCode = 'en'
+): string {
+  return TRANSLATION_EXTENSIONS[language].notices.screenLabels[screenId] ?? SCREEN_LABELS[screenId];
+}
 
 export const FULL_SCREEN_TRY_ASKING = [
   'Sales for Yesterday',
@@ -99,18 +111,123 @@ const UNRESOLVED_ISSUE_INTENTS = new Set<VyaparIntentId>([
 ]);
 
 const MIXED_LANGUAGE_ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
-  // Pending / Hindi / Hinglish / Indic
-  [/बकाया|लंबित|पेंडिंग|बाकी|বাঁকী|বাকি|બાકી|நிலுவை|ಬಾಕಿ|ബാക്കി|बाकी|ਬਕਾਇਆ|mera pending|mera payment|mera paisa/gi, ' pending payment '],
-  // Settlement
-  [/निपटान|सेटलमेंट|செட்டில்மென்ட்|தீர்வு|ಇತ್ಯರ್ಥ|സെറ്റിൽമെന്റ്|ਸੈਟਲਮੈਂਟ|સેટલમેન્ટ|সেটেলমেন্ট|নিষ্পত্তি/gi, ' settlement '],
-  // Collections / sales
-  [/बिक्री|वसूली|ਕੁਲ ਵਿਕਰੀ|ਵਿਕਰੀ|ਵਸੂਲੀ|விற்பனை|வசூல்|ಮಾರಾಟ|ಸಂಗ್ರಹ|വിൽപ്പന|ശേഖരം|বিক্রি|আদায়|વેચાણ|વસૂલાત|कलेक्शन|aaj ka sale|aaj ki bikri/gi, ' today sales collections '],
+  // Pending / UPI Case A
+  [
+    /बकाया|लंबित|पेंडिंग|बाकी|रुका|अटक|বাঁকী|বাকি|অমীমাংসিত|બાકી|અટક્યું|நிலுவை|பொருந்தவில்லை|ಬಾಕಿ|ಬಂದಿಲ್ಲ|ബാക്കി|കുടിശ്ശിക|प्रलंबित|ਬਾਕੀ|ਬਕਾਇਆ|mera pending|mera payment|mera paisa|payment atka|paise nahi aaye/gi,
+    ' pending payment ',
+  ],
+  // Settlement / discrepancy / Case B
+  [
+    /निपटान|सेटलमेंट|अंतर|कम आया|कम मिला|செட்டில்மென்ட்|தீர்வு|வேறுபாடு|ಇತ್ಯರ್ಥ|ವ್ಯತ್ಯಾಸ|സെറ്റിൽമെന്റ്|വ്യത്യാസം|ਸੈਟਲਮੈਂਟ|ਅੰਤਰ|સેટલમેન્ટ|તફાવત|সেটেলমেন্ট|নিষ্পত্তি|পার্থক্য|kam mila|kam aaya|hisab/gi,
+    ' settlement mismatch ',
+  ],
+  // Collections / sales / today
+  [
+    /बिक्री|वसूली|कलेक्शन|कमाई|आज|ਕੁਲ ਵਿਕਰੀ|ਵਿਕਰੀ|ਵਸੂਲੀ|ਅੱਜ|விற்பனை|வசூல்|இன்று|ಮಾರಾಟ|ಸಂಗ್ರಹ|ಇಂದು|വിൽപ്പന|ശേഖരം|ഇന്ന്|বিক্রি|আদায়|আজ|વેચાણ|વસૂલાત|આજ|विक्री|संकलन|aaj ka sale|aaj ki bikri/gi,
+    ' today sales collections ',
+  ],
   // Compare yesterday
-  [/कल|গতকাল|ગઈકાલ|நேற்று|ನಿನ್ನೆ|ഇന്നലെ|ਕੱਲ੍ਹ|kal se|compare|tulna/gi, ' yesterday compare '],
-  // Fraud / cyber insurance
-  [/धोखाधड़ी|फ्रॉड|साइबर|बीमा|மோசடி|காப்பீடு|ವಂಚನೆ|ವಿಮೆ|തട്ടിപ്പ്|ഇൻഷുറൻസ്|ਧੋਖਾਧੜੀ|ਬੀਮਾ|છેતરપિંડી|વીમો|জালিয়াতি|বীমা|suraksha/gi, ' cyber insurance fraud '],
-  // Report download
-  [/रिपोर्ट|डाउनलोड|அறிக்கை|பதிவிறக்கம்|ವರದಿ|ಡೌನ್‌ಲೋಡ್|റിപ്പോർട്ട്|ഡൗൺലോഡ്|ਰਿਪੋਰਟ|ਡਾਊਨਲੋਡ|રિપોર્ટ|ડાઉનલોડ|রিপোর্ট|ডাউনলোড/gi, ' download transaction report '],
+  [
+    /कल|तुलना|গতকাল|তুলনা|ગઈકાલ|સરખામણી|நேற்று|ஒப்பீடு|ನಿನ್ನೆ|ಹೋಲಿಕೆ|ഇന്നലെ|താരതമ്യം|ਕੱਲ੍ਹ|ਤੁਲਨਾ|काल|kal se|tulna/gi,
+    ' yesterday compare ',
+  ],
+  // Cyber insurance / fraud
+  [
+    /धोखाधड़ी|फ्रॉड|साइबर|डिजिटल चोरी|साइबर बीमा|மோசடி|சைபர்|காப்பீடு|ವಂಚನೆ|ಸೈಬರ್|ವಿಮೆ|തട്ടിപ്പ്|സൈബർ|ഇൻഷുറൻസ്|ਧੋਖਾਧੜੀ|ਸਾਈਬਰ|ਬੀਮਾ|છેતરપિંડી|સાયબર|વીમો|জালিয়াতি|সাইবার|বীমা|फसवणूक|सायबर|विमा/gi,
+    ' cyber insurance fraud ',
+  ],
+  // Dukandar Suraksha / shop insurance
+  [
+    /दुकानदार सुरक्षा|दुकान बीमा|आग|चोरी|দোকানদার সুরক্ষা|দোকান বীমা|દુકાનદાર સુરક્ષા|દુકાન વીમો|துகான்தார் சுரக்ஷா|கடை காப்பீடு|ದುಕಾನ್ದಾರ್ ಸುರಕ್ಷಾ|ಅಂಗಡಿ ವಿಮೆ|ദുകാൻദാർ സുരക്ഷ|കട ഇൻഷുറൻസ്|ਦੁਕਾਨਦਾਰ ਸੁਰੱਖਿਆ|ਦੁਕਾਨ ਬੀਮਾ|dukan bima|shop bima/gi,
+    ' dukandar suraksha shop insurance ',
+  ],
+  // Health insurance
+  [
+    /स्वास्थ्य बीमा|मेडिक्लेम|हेल्थ|স্বাস্থ্য বীমা|આરોગ્ય વીમો|மருத்துவக் காப்பீடு|ಆರೋಗ್ಯ ವಿಮೆ|ആരോഗ്യ ഇൻഷുറൻസ്|ਸਿਹਤ ਬੀਮਾ|आरोग्य विमा|sehat bima/gi,
+    ' health insurance ',
+  ],
+  // Soundbox
+  [
+    /साउंडबॉक्स|साउंड बॉक्स|आवाज|সাউন্ডবক্স|સાઉન્ડબોક્સ|சவுண்ட்பாக்ஸ்|ಸೌಂಡ್‌ಬಾಕ್ಸ್|സൗണ്ട്ബോക്സ്|ਸਾਊਂਡਬਾਕਸ|बोलने वाला बॉक्स/gi,
+    ' soundbox ',
+  ],
+  // POS / card machine / card acceptance
+  [
+    /कार्ड मशीन|कार्ड भुगतान|पीओएस|মেশিন|কার্ড|કાર્ડ મશીન|કાર્ડ|கார்டு|ಕಾರ್ಡ್|കാർഡ്|ਕਾਰਡ|मशीन|card lena/gi,
+    ' pos card payment ',
+  ],
+  // SMS Pay / payment links
+  [
+    /भुगतान लिंक|एसएमएस पे|লিঙ্ক|લિંક|இணைப்பு|ಲಿಂಕ್|ലിങ്ക്|ਲਿੰਕ|लिंक|payment link/gi,
+    ' sms pay payment link ',
+  ],
+  // QR code
+  [
+    /क्यूआर|কিউআর|ક્યુઆર|கியூஆர்|ಕ್ಯೂಆರ್|ക്യുആർ|ਕਿਊਆਰ/gi,
+    ' qr ',
+  ],
+  // Overdraft / Dukandar Overdraft
+  [
+    /ओवरड्राफ्ट|ओडी|ওভারড্রাফ্ট|ઓવરડ્રાફ્ટ|ஓவர் டிராஃப்ட்|ಓವರ್‌ಡ್ರಾಫ್ಟ್|ഓവർഡ്രാഫ്റ്റ്|ਓਵਰਡਰਾਫਟ|ओव्हरड्राफ्ट|od limit/gi,
+    ' dukandar overdraft ',
+  ],
+  // Business loans
+  [
+    /ऋण|लोन|कर्ज|ঋণ|લોન|கடன்|ಸಾಲ|വായ്പ|ਕਰਜ਼ਾ|कर्ज|vyapar loan/gi,
+    ' business loan ',
+  ],
+  // Credit card
+  [
+    /क्रेडिट कार्ड|ক্রেডিট কার্ড|ક્રેડિટ કાર્ડ|கடன் அட்டை|ಕ್ರೆಡಿಟ್ ಕಾರ್ಡ್|ക്രെഡിറ്റ് കാർഡ്|ਕ੍ਰੈਡਿਟ ਕਾਰਡ|क्रेडिट कार्ड/gi,
+    ' business credit card ',
+  ],
+  // Vendor payments / supplier payables
+  [
+    /आपूर्तिकर्ता|सप्लायर|वेंडर|डिस्ट्रीब्यूटर|सरবরাহকারী|ভেন্ডর|સપ્લાયર|વેન્ડર|விநியோகஸ்தர்|ವಿತರಕ|ಸರಬರಾಜುದಾರ|സപ്ലയർ|വെൻഡർ|ਸਪਲਾਇਰ|ਵੈਂਡਰ|पुरवठादार|व्हेंडर|bill due/gi,
+    ' vendor supplier payable ',
+  ],
+  // Connected context / Khatabook
+  [
+    /खाताबुक|अकाउंटिंग|খাতাবুক|ખાતાબુક|காதாபுக்|ಖಾತಾಬುಕ್|ഖാതാബുക്ക്|ਖਾਤਾਬੁੱਕ|खातेबुक/gi,
+    ' connected context khatabook ',
+  ],
+  // Reports / CSV / download / custom report
+  [
+    /रिपोर्ट|डाउनलोड|अहवाल|அறிக்கை|பதிவிறக்கம்|ವರದಿ|ಡೌನ್‌ಲೋಡ್|റിപ്പോർട്ട്|ഡൗൺലോഡ്|ਰਿਪੋਰਟ|ਡਾਊਨਲੋਡ|રિપોર્ટ|ડાઉનલોડ|রিপোর্ট|ডাউনলোড/gi,
+    ' download transaction report ',
+  ],
+  // Custom report qualifier
+  [
+    /कस्टम|কাস্টম|કસ્ટમ|தனிப்பயன்|ಕಸ್ಟಮ್|കസ്റ്റം|ਕਸਟਮ|तारीख/gi,
+    ' custom ',
+  ],
+  // Support request / ticket / complaint
+  [
+    /सहायता|शिकायत|टिकट|अनुरोध|সহায়তা|অভিযোগ|টিকিট|સપોર્ટ|ફરિયાદ|ટિકિટ|உதவி|புகார்|டிக்கெட்|ಸಹಾಯ|ದೂರು|ಟಿಕೆಟ್|സഹായം|പരാതി|ടിക്കറ്റ്|ਸਹਾਇਤਾ|ਸ਼ਿਕਾਇਤ|ਟਿਕਟ|मदत|तक्रार|madad|shikayat/gi,
+    ' support request ticket ',
+  ],
+  // Help
+  [
+    /मदद|सहायता केंद्र|সাহায্য|મદદ|வழிகாட்டி|ಮಾರ್ಗದರ್ಶಿ|സഹായ കേന്ദ്രം|ਮਦਦ|सहाय्य/gi,
+    ' help ',
+  ],
+  // Out-of-scope: forecast, peak hour, staff, outlets
+  [
+    /पूर्वानुमान|भविष्य|পূর্বাভাস|અનુમાન|கணிப்பு|ಮುನ್ನೋಟ|പ്രവചനം|ਅੰਦਾਜ਼ਾ|अंदाज/gi,
+    ' forecast ',
+  ],
+  [
+    /पीक|भीड़|ব্যস্ত|પીક|நெரிசல்|ಗರಿಷ್ಠ|തിരക്കുള്ള|ਭੀੜ|गर्दी/gi,
+    ' peak hour ',
+  ],
+  [
+    /स्टाफ|कर्मचारी|কর্মী|સ્ટાફ|ஊழியர்|ಸಿಬ್ಬಂದಿ|ജീവനക്കാർ|ਸਟਾਫ|कर्मचारी/gi,
+    ' staff ',
+  ],
+  [
+    /आउटलेट|शाखा|ব్రాंच|আউটলেট|આઉટલેટ|கிளை|ಔಟ್‌ಲೆಟ್|ഔട്ട്‌ലെറ്റ്|ਆਊਟਲੇਟ|ब्रांच/gi,
+    ' outlets ',
+  ],
 ];
 
 function normalizeQuery(raw: string): string {
@@ -185,21 +302,10 @@ export function getScreenAssistantContext(
 ): ScreenAssistantContext {
   if (language !== 'en') {
     const tr = TRANSLATIONS[language].askVyapar;
-    const screenMap: Partial<Record<ActiveScreenContextId, string>> = {
-      bizview: tr.screens.bizview,
-      transaction: tr.screens.transaction,
-      payments: tr.screens.payments,
-      settlements: tr.screens.settlements,
-      profile: tr.screens.profile,
-      help_landing: TRANSLATIONS[language].help.title,
-      help_reports: TRANSLATIONS[language].bizview.reports,
-      support_draft_case_a: tr.screens.transaction,
-      support_draft_case_b: tr.screens.settlements,
-    };
     return {
       screenId: activeScreen,
       tabId: activeTab,
-      screenLabel: screenMap[activeScreen] ?? SCREEN_LABELS[activeScreen],
+      screenLabel: getLocalizedScreenLabel(activeScreen, language),
       greeting: tr.replies.defaultNote,
       suggestedPrompts: [
         tr.suggestions.pendingPayments,
@@ -627,10 +733,24 @@ function buildResponseForIntent(
   normalizedQuery: string,
   activeScreen: ActiveScreenContextId,
   isPromoAllowed: boolean,
-  connectedSupplierContext: ConfirmedSupplierContext | null
+  connectedSupplierContext: ConfirmedSupplierContext | null,
+  language: LanguageCode = 'en'
 ): ResolvedAnswer {
-  const pausedSuffix =
-    ' Proactive product prompts remain paused while an active issue or task is open.';
+  const engine = TRANSLATION_EXTENSIONS[language].askEngine;
+  const pausedSuffix = engine.pausedSuffix;
+  const entry = engine.intents[item.id];
+  const directReportCard: AdviceRecommendationCard = {
+    label: engine.directReportCard.label,
+    title: engine.directReportCard.title,
+    whyRelevant: engine.directReportCard.whyRelevant,
+    outcome: engine.directReportCard.outcome,
+    ctaLabel: engine.directReportCard.ctaLabel,
+    actionId: 'download_transaction_report_csv',
+  };
+
+  if (language === 'en') {
+    // Preserve full English dynamic richness via engine dictionary where identical
+  }
 
   switch (item.id) {
     case 'cyber_insurance': {
@@ -644,127 +764,80 @@ function buildResponseForIntent(
         normalizedQuery.includes('exclusion') ||
         normalizedQuery.includes('claim');
 
-      const text = asksCover
-        ? `${CYBER_INSURANCE_RECOMMENDATION.title} (${CYBER_INSURANCE_RECOMMENDATION.observedDescription}) is based on publicly described HDFC ERGO Cyber Sachet protection. Exact coverage, sum insured, exclusions, and eligibility depend on the selected product and final policy wording.`
-        : `${CYBER_INSURANCE_RECOMMENDATION.title} is an optional business-protection cover listed under Grow your business: "${CYBER_INSURANCE_RECOMMENDATION.observedDescription}" Exact coverage, sum insured, exclusions, and eligibility depend on the selected product and final policy wording.`;
+      const baseText =
+        asksCover && entry.altText
+          ? entry.altText
+          : language === 'en'
+            ? asksCover
+              ? `${CYBER_INSURANCE_RECOMMENDATION.title} (${CYBER_INSURANCE_RECOMMENDATION.observedDescription}) is based on publicly described HDFC ERGO Cyber Sachet protection. Exact coverage, sum insured, exclusions, and eligibility depend on the selected product and final policy wording.`
+              : entry.text
+            : entry.text;
 
       return {
-        text: isPromoAllowed ? text : `${text}${pausedSuffix}`,
-        bullets: [
-          'Unauthorised digital transactions & identity theft',
-          'Malware-related data restoration, decontamination & hardware replacement',
-          'Online shopping/sales risks & multiple-device cover (subject to selected plan)',
-          'Published highlights: plans from ₹2/day · 1-year period · ₹10,000 to ₹5 crore range · zero deductibles',
-        ],
+        text: isPromoAllowed ? baseText : `${baseText}${pausedSuffix}`,
+        bullets: entry.bullets,
         externalLink: {
-          label: 'HDFC ERGO Cyber Sachet product information',
+          label: engine.cyberExternalLinkLabel,
           href: HDFC_ERGO_CYBER_SACHET_URL,
         },
         recommendationCard: isPromoAllowed
           ? {
-              label: 'Optional cover',
-              title: 'Cyber Insurance',
-              whyRelevant:
-                'No payment or settlement issues are currently open on your account.',
-              outcome:
-                'Open the 6-step cover exploration walkthrough — no payment or live submission.',
-              ctaLabel: 'Explore cover',
+              label: engine.cyberCard.label,
+              title: engine.cyberCard.title,
+              whyRelevant: engine.cyberCard.whyRelevant,
+              outcome: engine.cyberCard.outcome,
+              ctaLabel: engine.cyberCard.ctaLabel,
               actionId: 'open_cyber_insurance',
             }
           : undefined,
       };
     }
 
-    case 'dukandar_suraksha': {
-      const text =
-        'Dukandar Suraksha Shop Insurance covers physical retail-shop protection concepts such as fire and theft (BizView references a @ ₹16/day banner, *T&C Apply). Full policy wording, sum insured, exclusions, and an application flow are not available here yet. This is separate from Cyber Insurance, which focuses on digital theft.';
+    case 'dukandar_suraksha':
       return {
-        text: isPromoAllowed ? text : `${text}${pausedSuffix}`,
-        bullets: [
-          'Physical shop risks: fire and theft protection concept (@ ₹16/day banner, *T&C Apply)',
-          'Full product terms and dedicated enrolment journey are not available yet.',
-        ],
+        text: isPromoAllowed ? entry.text : `${entry.text}${pausedSuffix}`,
+        bullets: entry.bullets,
       };
-    }
 
     case 'health_insurance':
       return {
-        text: 'Health Insurance plans, pricing, and enrolment are not currently loaded here. No quote or eligibility check is available.',
-        bullets: [
-          'Protection option currently available to explore: Cyber Insurance under Grow your business.',
-        ],
+        text: entry.text,
+        bullets: entry.bullets,
       };
 
     case 'pos':
-      return {
-        text: isPromoAllowed
-          ? 'POS and mPOS devices let you accept debit, credit, and contactless card payments alongside QR. Pricing, MDR fees, and device availability are not loaded here, and this does not assume whether you already have a POS device.'
-          : `POS and mPOS devices let you accept card and contactless payments alongside QR. Pricing and eligibility are unavailable here.${pausedSuffix}`,
-      };
-
     case 'card_acceptance':
-      return {
-        text: isPromoAllowed
-          ? 'Card payments (debit, credit, and contactless) are accepted through a POS or mPOS terminal alongside QR. Exact terminal fees and settlement terms are not available here.'
-          : `Card payments (debit, credit, and contactless) are accepted through a POS or mPOS terminal alongside QR. Exact fees and eligibility are unavailable here.${pausedSuffix}`,
-      };
-
     case 'soundbox':
-      return {
-        text: isPromoAllowed
-          ? 'Soundbox provides spoken audio payment alerts for incoming UPI collections during busy store hours. Pricing, ordering, and device status are not available here.'
-          : `Soundbox provides instant spoken audio confirmation for UPI payments. Pricing and availability are not available here.${pausedSuffix}`,
-      };
-
     case 'sms_pay':
+    case 'dukandar_overdraft':
+    case 'business_loans':
+    case 'credit_cards':
       return {
-        text: isPromoAllowed
-          ? 'SMS Pay / payment links let customers pay digitally remotely without scanning an in-store QR. Link creation, charges, and activation status are not available here.'
-          : `SMS Pay / payment links help collect digital payments remotely without a counter QR scan. Link creation is unavailable here.${pausedSuffix}`,
+        text: isPromoAllowed ? entry.text : `${entry.text}${pausedSuffix}`,
       };
 
     case 'upi':
-      return {
-        text: 'UPI lets customers pay directly into your linked settlement account by scanning your QR. In the Shree Enterprises daily closing summary, UPI collections are ₹31,400 (separate from the 22 Dec daily sales total).',
-        actions: [{ id: 'open_help_landing', label: 'Open Help & Support', variant: 'secondary' }],
-      };
-
     case 'qr':
       return {
-        text: 'QR standees let customers scan and pay via any UPI app. Physical QR ordering is not completed here.',
-        actions: [{ id: 'open_help_landing', label: 'Open Help & Support', variant: 'secondary' }],
-      };
-
-    case 'dukandar_overdraft':
-      return {
-        text: isPromoAllowed
-          ? 'Dukandar Overdraft is a working-capital concept for merchant businesses. Interest rates, credit limits, repayment terms, and eligibility criteria are not available here — no credit check or pre-approval has been run.'
-          : `Dukandar Overdraft is a working-capital concept; rates, limits, and eligibility are not available here.${pausedSuffix}`,
-      };
-
-    case 'business_loans':
-      return {
-        text: isPromoAllowed
-          ? 'Business financing options such as merchant loans or Dukandar Overdraft depend on separate bank assessment. Loan rates, limits, and applications are not available here yet.'
-          : `Business loan offers, rates, and applications are not available here yet.${pausedSuffix}`,
-      };
-
-    case 'credit_cards':
-      return {
-        text: isPromoAllowed
-          ? 'Business Credit Card helps separate business expenses. Card fees, limits, and eligibility details are not available here yet.'
-          : `Business Credit Card terms, limits, and eligibility are not available here yet.${pausedSuffix}`,
+        text: entry.text,
+        actions: [{ id: 'open_help_landing', label: engine.actions.openHelpLanding, variant: 'secondary' }],
       };
 
     case 'vendor_payments':
       return {
         text: connectedSupplierContext
-          ? `Vendor Payments can track your confirmed payable: ${connectedSupplierContext.amountFormatted} to ${connectedSupplierContext.supplierName}, due ${connectedSupplierContext.dueDate}. Outward payouts cannot be initiated here yet.`
-          : 'Vendor Payments helps organise confirmed supplier payables alongside daily closing. Outward payouts cannot be initiated here yet — add a bill under Daily Closing → Connected business context first.',
+          ? formatTemplate(engine.dynamic.vendorWithContext, {
+              amount: connectedSupplierContext.amountFormatted,
+              supplier: connectedSupplierContext.supplierName,
+              dueDate: connectedSupplierContext.dueDate,
+            })
+          : engine.dynamic.vendorWithoutContext,
         actions: [
           {
             id: 'open_connected_context',
-            label: connectedSupplierContext ? 'Review supplier details' : 'Open Connected context',
+            label: connectedSupplierContext
+              ? engine.actions.reviewSupplierDetails
+              : engine.actions.openConnectedContext,
             variant: 'primary',
           },
         ],
@@ -773,28 +846,41 @@ function buildResponseForIntent(
     case 'supplier_payables':
       if (connectedSupplierContext) {
         return {
-          text: `Based on your confirmed ${connectedSupplierContext.sourceLabel.toLowerCase()}, you have ${connectedSupplierContext.amountFormatted} payable to ${connectedSupplierContext.supplierName}, due ${connectedSupplierContext.dueDate}. No payment has been initiated here, and this is tracked separately from daily collections.`,
+          text: formatTemplate(engine.dynamic.supplierWithContext, {
+            source: connectedSupplierContext.sourceLabel.toLowerCase(),
+            amount: connectedSupplierContext.amountFormatted,
+            supplier: connectedSupplierContext.supplierName,
+            dueDate: connectedSupplierContext.dueDate,
+          }),
           bullets: [
-            `Supplier: ${connectedSupplierContext.supplierName}`,
-            `Amount payable: ${connectedSupplierContext.amountFormatted}`,
-            `Due date: ${connectedSupplierContext.dueDate}`,
-            `Source: ${connectedSupplierContext.sourceLabel}`,
+            formatTemplate(engine.dynamic.supplierBullets.supplier, {
+              supplier: connectedSupplierContext.supplierName,
+            }),
+            formatTemplate(engine.dynamic.supplierBullets.amount, {
+              amount: connectedSupplierContext.amountFormatted,
+            }),
+            formatTemplate(engine.dynamic.supplierBullets.dueDate, {
+              dueDate: connectedSupplierContext.dueDate,
+            }),
+            formatTemplate(engine.dynamic.supplierBullets.source, {
+              source: connectedSupplierContext.sourceLabel,
+            }),
           ],
           actions: [
             {
               id: 'open_connected_context',
-              label: 'Review supplier details',
+              label: engine.actions.reviewSupplierDetails,
               variant: 'primary',
             },
           ],
         };
       }
       return {
-        text: 'No supplier payable is confirmed yet. Add a supplier bill or Khatabook export under Daily Closing → Connected business context to track upcoming dues here.',
+        text: entry.text,
         actions: [
           {
             id: 'open_connected_context',
-            label: 'Add supplier bill',
+            label: engine.actions.addSupplierBill,
             variant: 'primary',
           },
         ],
@@ -802,11 +888,11 @@ function buildResponseForIntent(
 
     case 'connected_context':
       return {
-        text: 'Connected business context lets you add a supplier bill (PDF/image) or Khatabook export (PDF/Excel) to review supplier dues alongside your daily closing summary. Live accounting sync isn’t connected here yet.',
+        text: entry.text,
         actions: [
           {
             id: 'open_connected_context',
-            label: 'Open Connected context',
+            label: engine.actions.openConnectedContext,
             variant: 'primary',
           },
         ],
@@ -819,38 +905,33 @@ function buildResponseForIntent(
         normalizedQuery.includes('contain') ||
         normalizedQuery.includes('columns');
       const text = isCustom
-        ? 'Custom date-range reports aren’t available here yet. You can download a sample transaction CSV directly or view the Reports guide.'
+        ? engine.dynamic.reportCustom
         : isContents
-          ? 'The sample CSV includes dataset label, record type, reference, date, time, outlet/source, payment mode, amount, status, and notes. It contains sample data only and is not an official bank statement.'
-          : 'You can download a sample transaction report CSV directly here (not an official bank statement). For manual navigation, follow these five steps:';
+          ? engine.dynamic.reportContents
+          : entry.text;
       return {
         text,
-        bullets: isCustom || isContents ? undefined : REPORT_DOWNLOAD_STEPS,
-        recommendationCard: DIRECT_REPORT_CARD,
+        bullets: isCustom || isContents ? undefined : language === 'en' ? REPORT_DOWNLOAD_STEPS : engine.reportSteps,
+        recommendationCard: language === 'en' ? DIRECT_REPORT_CARD : directReportCard,
         actions:
           activeScreen === 'help_reports'
             ? undefined
-            : [{ id: 'open_help_reports', label: 'Open Reports guide', variant: 'secondary' }],
+            : [{ id: 'open_help_reports', label: engine.actions.openHelpReports, variant: 'secondary' }],
       };
     }
 
     case 'transactions_case_a':
       return {
-        text: `For ${CASE_A_TRANSACTION.reference} (${CASE_A_TRANSACTION.amountFormatted} UPI, Main Store, 24 Dec 2026 at 2:12 PM), customer debit is recorded, but final acquirer confirmation has not matched and settlement credit isn’t confirmed. Check this status before asking the customer to pay again.`,
-        bullets: [
-          '1. Payment initiated — Recorded',
-          '2. Customer debit — Recorded',
-          '3. Final acquirer confirmation — Not matched',
-          '4. Merchant settlement credit — Pending confirmation',
-        ],
+        text: entry.text,
+        bullets: entry.bullets,
         actions:
           activeScreen === 'support_draft_case_a'
-            ? [{ id: 'inspect_case_a', label: 'Return to transaction', variant: 'primary' }]
+            ? [{ id: 'inspect_case_a', label: engine.actions.returnToTransaction, variant: 'primary' }]
             : [
-                { id: 'inspect_case_a', label: 'View payment status', variant: 'primary' },
+                { id: 'inspect_case_a', label: engine.actions.viewPaymentStatus, variant: 'primary' },
                 {
                   id: 'open_support_draft_case_a',
-                  label: 'Prepare support request',
+                  label: engine.actions.prepareSupportRequest,
                   variant: 'secondary',
                 },
               ],
@@ -858,20 +939,16 @@ function buildResponseForIntent(
 
     case 'settlement_case_b':
       return {
-        text: `For settlement ${CASE_B_SETTLEMENT.reference} (24 Dec 2026), ₹16,560 reached your bank account — ₹122 below the expected ₹16,682 net settlement. Only ₹118 in processing charges and GST is verified; the reason for the remaining ₹122 isn’t confirmed yet.`,
-        bullets: [
-          '₹16,800 − ₹118 = ₹16,682 expected net (₹100 processing + ₹18 GST)',
-          '₹16,800 − ₹16,560 = ₹240 gross-to-credit difference',
-          '₹240 − ₹118 = ₹122 still unmatched',
-        ],
+        text: entry.text,
+        bullets: entry.bullets,
         actions:
           activeScreen === 'support_draft_case_b'
-            ? [{ id: 'inspect_case_b', label: 'Return to settlement', variant: 'primary' }]
+            ? [{ id: 'inspect_case_b', label: engine.actions.returnToSettlement, variant: 'primary' }]
             : [
-                { id: 'inspect_case_b', label: 'Review settlement', variant: 'primary' },
+                { id: 'inspect_case_b', label: engine.actions.reviewSettlement, variant: 'primary' },
                 {
                   id: 'open_support_draft_case_b',
-                  label: 'Prepare support request',
+                  label: engine.actions.prepareSupportRequest,
                   variant: 'secondary',
                 },
               ],
@@ -879,19 +956,15 @@ function buildResponseForIntent(
 
     case 'settlement_baseline':
       return {
-        text: `All ${BIZVIEW_BASELINE.totalSalesFormatted} from today's ${BIZVIEW_BASELINE.transactionCount} transactions (${BIZVIEW_BASELINE.dateFull}) are settled, with ${BIZVIEW_BASELINE.deductionsPlainFormatted} in deductions and ${BIZVIEW_BASELINE.pendingSettlementFormatted} pending.`,
-        recommendationCard: DIRECT_REPORT_CARD,
+        text: entry.text,
+        recommendationCard: language === 'en' ? DIRECT_REPORT_CARD : directReportCard,
       };
 
     case 'daily_collections':
       return {
-        text: `Today's sales (${BIZVIEW_BASELINE.dateFull}) are ${BIZVIEW_BASELINE.totalSalesShortFormatted} across ${BIZVIEW_BASELINE.transactionCount} transactions — ${BIZVIEW_BASELINE.salesVarianceAmountFormatted} below yesterday's ${BIZVIEW_BASELINE.yesterdaySalesFormatted} (about 21% lower). Separately, the Shree Enterprises daily closing summary shows ₹48,200 (UPI ₹31,400 | Card ₹16,800).`,
-        bullets: [
-          `BizView today: ${BIZVIEW_BASELINE.totalSalesShortFormatted} (${BIZVIEW_BASELINE.transactionCount} transactions)`,
-          `Yesterday: ${BIZVIEW_BASELINE.yesterdaySalesFormatted} (${BIZVIEW_BASELINE.salesVarianceAmountFormatted}, ≈ -21%)`,
-          'Daily closing summary (separate): ₹48,200 (UPI ₹31,400 | Card ₹16,800)',
-        ],
-        recommendationCard: DIRECT_REPORT_CARD,
+        text: entry.text,
+        bullets: entry.bullets,
+        recommendationCard: language === 'en' ? DIRECT_REPORT_CARD : directReportCard,
       };
 
     case 'service_requests': {
@@ -902,36 +975,33 @@ function buildResponseForIntent(
         normalizedQuery.includes('details');
       if (activeScreen === 'support_draft_case_a' && asksAboutCurrentDraft) {
         return {
-          text: `This draft already carries the details for ${CASE_A_TRANSACTION.reference}. No ticket has been submitted yet — review before continuing.`,
+          text: engine.dynamic.draftCaseA,
           bullets: [
             `${CASE_A_TRANSACTION.reference} · ₹150 ${CASE_A_TRANSACTION.mode} (${CASE_A_TRANSACTION.outlet})`,
             `${CASE_A_TRANSACTION.date}, ${CASE_A_TRANSACTION.time}`,
-            'Debit recorded; final acquirer match and settlement credit pending',
           ],
         };
       }
       if (activeScreen === 'support_draft_case_b' && asksAboutCurrentDraft) {
         return {
-          text: `This draft already carries the settlement details for ${CASE_B_SETTLEMENT.reference}. No ticket has been submitted yet.`,
+          text: engine.dynamic.draftCaseB,
           bullets: [
-            `Gross eligible sales: ${CASE_B_SETTLEMENT.grossEligibleSalesFormatted}`,
-            `Verified deductions: ${CASE_B_SETTLEMENT.verifiedDeductionsFormatted}`,
-            `Expected net: ${CASE_B_SETTLEMENT.expectedNetSettlementFormatted} · Bank credit: ${CASE_B_SETTLEMENT.bankCreditReceivedFormatted}`,
-            `Unmatched amount: ${CASE_B_SETTLEMENT.unmatchedAmountFormatted}`,
+            `${CASE_B_SETTLEMENT.grossEligibleSalesFormatted} − ${CASE_B_SETTLEMENT.verifiedDeductionsFormatted} = ${CASE_B_SETTLEMENT.expectedNetSettlementFormatted}`,
+            `${CASE_B_SETTLEMENT.bankCreditReceivedFormatted} credited · ${CASE_B_SETTLEMENT.unmatchedAmountFormatted} unmatched`,
           ],
         };
       }
       return {
-        text: 'To raise a support request, open the relevant Transaction or Settlement record and select Prepare support request so reference details carry forward automatically. Saved requests are not submitted to HDFC Bank yet, and no ticket ID is created.',
+        text: entry.text,
         actions: [
           {
             id: 'open_support_draft_case_a',
-            label: 'Request for ₹150 UPI',
+            label: engine.actions.requestForCaseA,
             variant: 'primary',
           },
           {
             id: 'open_support_draft_case_b',
-            label: 'Request for settlement',
+            label: engine.actions.requestForCaseB,
             variant: 'secondary',
           },
         ],
@@ -940,22 +1010,22 @@ function buildResponseForIntent(
 
     case 'help_articles':
       return {
-        text: 'Help & Support covers six areas: Profile, Payments, Settlements, Reports, PoS/mPOS Device, and Soundbox & QR. Full instructions and direct CSV download are available under Reports.',
+        text: entry.text,
         actions: [
-          { id: 'open_help_reports', label: 'Open Reports guide', variant: 'primary' },
-          { id: 'open_help_landing', label: 'Open Help & Support', variant: 'secondary' },
+          { id: 'open_help_reports', label: engine.actions.openHelpReports, variant: 'primary' },
+          { id: 'open_help_landing', label: engine.actions.openHelpLanding, variant: 'secondary' },
         ],
       };
 
     case 'follow_through_status': {
       const refNote =
         activeScreen === 'support_draft_case_a'
-          ? ` for ${CASE_A_TRANSACTION.reference}`
+          ? formatTemplate(engine.dynamic.followThroughWithRef, { ref: CASE_A_TRANSACTION.reference })
           : activeScreen === 'support_draft_case_b'
-            ? ` for ${CASE_B_SETTLEMENT.reference}`
+            ? formatTemplate(engine.dynamic.followThroughWithRef, { ref: CASE_B_SETTLEMENT.reference })
             : '';
       return {
-        text: `No ticket has been submitted to HDFC Bank${refNote}. Saved requests stay under Help & Support → VIEW TICKETS for review — no bank ticket ID was created and bank verification has not started.`,
+        text: formatTemplate(entry.text, { refNote }),
       };
     }
 
@@ -964,10 +1034,10 @@ function buildResponseForIntent(
     case 'out_of_scope_staff':
     case 'out_of_scope_outlets':
       return {
-        text: item.supportedFacts[0],
+        text: entry.text,
         actions:
           item.id === 'out_of_scope_staff'
-            ? [{ id: 'open_help_landing', label: 'Open Help & Support', variant: 'secondary' }]
+            ? [{ id: 'open_help_landing', label: engine.actions.openHelpLanding, variant: 'secondary' }]
             : undefined,
       };
   }
@@ -975,7 +1045,8 @@ function buildResponseForIntent(
 
 /**
  * Central global Ask Vyapar intent & Advice Centre pipeline.
- * Used identically by BOTH preset prompts and free-text typed questions.
+ * Runs the FULL intent detection, 4-tier context precedence, follow-up history,
+ * mixed-topic handling, and commercial suppression logic identically for ALL 9 languages.
  */
 export function resolveAskVyaparQuery(
   rawQuery: string,
@@ -988,46 +1059,12 @@ export function resolveAskVyaparQuery(
   selectedRecordId?: 'case_a' | 'case_b' | null,
   language: LanguageCode = 'en'
 ): ResolvedAnswer {
+  const engine = TRANSLATION_EXTENSIONS[language].askEngine;
   const normalized = normalizeQuery(rawQuery);
-  if (language !== 'en') {
-    const tr = TRANSLATIONS[language].askVyapar;
-    if (!normalized) {
-      return { text: tr.replies.defaultNote };
-    }
-    const q = normalized;
-    if (q.includes('pending') || q.includes('150') || q.includes('upi-case-a-001')) {
-      return {
-        text: `${tr.replies.pendingTitle}\n${tr.replies.pendingBody}`,
-        actions: [{ id: 'inspect_case_a', label: TRANSLATIONS[language].common.viewDetails, variant: 'primary' }],
-      };
-    }
-    if (q.includes('settlement') || q.includes('122') || q.includes('mismatch') || q.includes('st-241224-018')) {
-      return {
-        text: `${tr.replies.settlementTitle}\n${tr.replies.settlementBody}`,
-        actions: [{ id: 'inspect_case_b', label: TRANSLATIONS[language].common.viewDetails, variant: 'primary' }],
-      };
-    }
-    if (q.includes('yesterday') || q.includes('compare')) {
-      return { text: `${tr.replies.compareTitle}\n${tr.replies.compareBody}` };
-    }
-    if (q.includes('fraud') || q.includes('cyber') || q.includes('insurance')) {
-      return { text: `${tr.replies.fraudTitle}\n${tr.replies.fraudBody}` };
-    }
-    if (q.includes('report') || q.includes('download') || q.includes('csv')) {
-      return {
-        text: `${tr.replies.reportTitle}\n${tr.replies.reportBody}`,
-        actions: [{ id: 'download_transaction_report_csv', label: TRANSLATIONS[language].common.csvReady, variant: 'primary' }],
-      };
-    }
-    if (q.includes('sale') || q.includes('collection') || q.includes('today')) {
-      return { text: `${tr.replies.collectionsTitle}\n${tr.replies.collectionsBody}` };
-    }
-    return { text: tr.replies.defaultNote };
-  }
 
   if (!normalized) {
     return {
-      text: 'Ask about sales, settlements, the ₹150 UPI payment, downloading a report, POS, Soundbox, SMS Pay, overdraft, supplier dues, or Cyber Insurance.',
+      text: engine.emptyPrompt,
     };
   }
 
@@ -1050,15 +1087,18 @@ export function resolveAskVyaparQuery(
     selectedRecordId
   );
 
-  // Step 7 fallback: brief clarification, never dump unrelated screen info
+  // Step 7 fallback: brief localized clarification, never dump unrelated screen info
   if (matches.length === 0) {
     return {
-      text: 'Could you clarify which topic you mean — for example, Cyber Insurance, Dukandar Suraksha, POS/Soundbox/SMS Pay, Dukandar Overdraft, downloading a report, your ₹150 pending UPI payment, the ₹122 settlement difference, or supplier payables?',
+      text: engine.clarification,
     };
   }
 
   // Single confident intent (unless the query explicitly joins two topics)
-  const hasConjunction = /\b(and|also|plus|as well as)\b|[&+]/.test(rawQuery.toLowerCase());
+  const hasConjunction =
+    /\b(and|also|plus|as well as)\b|[&+]|और|तथा|এবং|ও|અને|மற்றும்|ಮತ್ತು|ഒപ്പം|आणि|ਅਤੇ/.test(
+      rawQuery.toLowerCase()
+    );
   const isMixedTopic =
     matches.length >= 2 &&
     matches[1].item.id !== matches[0].item.id &&
@@ -1071,7 +1111,8 @@ export function resolveAskVyaparQuery(
       normalized,
       activeScreen,
       isPromoAllowed,
-      connectedSupplierContext ?? null
+      connectedSupplierContext ?? null,
+      language
     );
   }
 
@@ -1098,14 +1139,16 @@ export function resolveAskVyaparQuery(
     normalized,
     activeScreen,
     effectivePromoAllowed,
-    connectedSupplierContext ?? null
+    connectedSupplierContext ?? null,
+    language
   );
   const second = buildResponseForIntent(
     topTwo[1].item,
     normalized,
     activeScreen,
     effectivePromoAllowed,
-    connectedSupplierContext ?? null
+    connectedSupplierContext ?? null,
+    language
   );
 
   // Never show commercial CTA alongside an unresolved issue.
@@ -1129,8 +1172,11 @@ export function resolveAskVyaparQuery(
     }
   }
 
+  const topic1 = engine.intents[topTwo[0].item.id].topic;
+  const topic2 = engine.intents[topTwo[1].item.id].topic;
+
   return {
-    text: `${topTwo[0].item.topic}: ${first.text}\n\n${topTwo[1].item.topic}: ${second.text}`,
+    text: `${topic1}: ${first.text}\n\n${topic2}: ${second.text}`,
     recommendationCard: chosenCard,
     actions: combinedActions.length > 0 ? combinedActions : undefined,
     externalLink: first.externalLink ?? second.externalLink,

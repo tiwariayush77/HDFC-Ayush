@@ -16,7 +16,7 @@ import type {
   AskVyaparMessage,
   ScreenAssistantContext,
 } from '../../types/askVyapar';
-import { SCREEN_LABELS } from '../../utils/askVyaparEngine';
+import { getLocalizedScreenLabel } from '../../utils/askVyaparEngine';
 import { AskVyaparConversation } from './AskVyaparConversation';
 import {
   ContextualResolverPanel,
@@ -72,7 +72,7 @@ export function AskVyaparHalfSheet({
   tourSuggestedPrompts,
   tourTakeawayLine,
 }: AskVyaparHalfSheetProps) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [input, setInput] = useState('');
   const [showPreviousList, setShowPreviousList] = useState(false);
   const [keyboardViewport, setKeyboardViewport] = useState<{
@@ -84,7 +84,7 @@ export function AskVyaparHalfSheet({
   const isPreviewMode = Boolean(previewMessages && previewMessages.length > 0);
   const displayedMessages = isPreviewMode ? previewMessages! : messages;
   const isViewingPrevious = !isPreviewMode && viewingContextId !== context.screenId;
-  const viewingLabel = SCREEN_LABELS[viewingContextId];
+  const viewingLabel = getLocalizedScreenLabel(viewingContextId, language);
 
   useEffect(() => {
     if (displayedMessages.length > 0) {
