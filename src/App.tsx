@@ -18,6 +18,8 @@ import { AppShell } from './components/shell/AppShell';
 import { NotificationsSheet } from './components/shell/NotificationsSheet';
 import { GuidedTourOverlay } from './components/tour/GuidedTourOverlay';
 import { TourOpeningScreen } from './components/tour/TourOpeningScreen';
+import { useTourAudio } from './hooks/useTourAudio';
+import { useLanguage } from './i18n/LanguageContext';
 import { BizView } from './components/views/BizView';
 import { SettlementsView } from './components/views/SettlementsView';
 import { TabPlaceholder } from './components/views/TabPlaceholder';
@@ -114,6 +116,7 @@ interface TourRestoreSnapshot {
 }
 
 export default function App() {
+  const { language } = useLanguage();
   const initialPersistedRef = useRef(loadPersistedAppState());
   const initialPersisted = initialPersistedRef.current;
 
@@ -524,6 +527,23 @@ export default function App() {
 
   const isTourActive = tourStepIndex !== null;
   const activeTourStep = isTourActive ? TOUR_STEPS[tourStepIndex] : null;
+  const isStep4DemoOpen =
+    !showStartupWelcome &&
+    isTourActive &&
+    tourViewMode === 'step' &&
+    activeTourStep?.id === 'ask_demo';
+
+  // Single audio instance active from fresh startup welcome screen through tour completion
+  const {
+    audioStatus: tourAudioStatus,
+    toggleAudio: toggleTourAudio,
+    recoverOnUserGesture: recoverTourAudioOnGesture,
+    startOnGesture: startTourAudioOnGesture,
+    stopImmediately: stopTourAudioImmediately,
+  } = useTourAudio({
+    active: showStartupWelcome || isTourActive,
+    pausedForNarration: isStep4DemoOpen,
+  });
 
   const hasOverlay =
     askMode !== 'closed' ||
@@ -650,6 +670,7 @@ export default function App() {
     setTourStepIndex(0);
     setTourViewMode('step');
     applyTourStep(0);
+    startTourAudioOnGesture();
   }, [
     hasOverlay,
     activeTab,
@@ -670,9 +691,11 @@ export default function App() {
     cyberImpressionCount,
     applyTourStep,
     showNotice,
+    startTourAudioOnGesture,
   ]);
 
   const exitTour = useCallback(() => {
+    stopTourAudioImmediately();
     const snapshot = tourSnapshotRef.current;
     tourSnapshotRef.current = null;
     setTourStepIndex(null);
@@ -699,9 +722,10 @@ export default function App() {
         window.scrollTo({ top: snapshot.scrollY, behavior: 'auto' });
       }, 50);
     }
-  }, []);
+  }, [stopTourAudioImmediately]);
 
   const handleCompleteTourClosing = useCallback(() => {
+    stopTourAudioImmediately();
     tourSnapshotRef.current = null;
     setTourStepIndex(null);
     setTourViewMode('step');
@@ -717,12 +741,14 @@ export default function App() {
     setNotificationsOpen(false);
     setActiveTab('bizview');
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  }, [stopTourAudioImmediately]);
 
   // Transition exactly once from the startup welcome screen directly into Step 1 on BizView
   const handleStartupWelcomeComplete = useCallback(() => {
     if (hasCompletedStartupRef.current) return;
     hasCompletedStartupRef.current = true;
+    // Recover blocked autoplay synchronously if triggered by Skip Intro user gesture
+    recoverTourAudioOnGesture();
     setShowStartupWelcome(false);
     tourSnapshotRef.current = {
       activeTab: 'bizview',
@@ -754,6 +780,7 @@ export default function App() {
     cyberDismissCount,
     cyberImpressionCount,
     applyTourStep,
+    recoverTourAudioOnGesture,
   ]);
 
   const handleTourNext = useCallback(() => {
@@ -840,8 +867,8 @@ export default function App() {
   ]);
 
   const assistantContext = useMemo(
-    () => getScreenAssistantContext(activeTab, activeScreen),
-    [activeTab, activeScreen]
+    () => getScreenAssistantContext(activeTab, activeScreen, language),
+    [activeTab, activeScreen, language]
   );
 
   const handleSendQuery = useCallback(
@@ -859,7 +886,8 @@ export default function App() {
         activeConnectedContext,
         CLOSING_PERSONAS[closingPersonaId].shortLabel,
         activeThreadMessages,
-        resolverCaseId
+        resolverCaseId,
+        language
       );
       const timeLabel = 'Session';
       const userId = `msg-${++messageIdRef.current}`;
@@ -900,6 +928,7 @@ export default function App() {
       closingPersonaId,
       activeThreadMessages,
       resolverCaseId,
+      language,
     ]
   );
 
@@ -915,7 +944,8 @@ export default function App() {
       activeConnectedContext,
       CLOSING_PERSONAS[closingPersonaId].shortLabel,
       existing,
-      null
+      null,
+      language
     );
     const timeLabel = 'Session';
     const userId = `msg-${++messageIdRef.current}`;
@@ -1380,6 +1410,10 @@ export default function App() {
           helpScreen={helpView.screen}
           closingSheetOpen={closingSheetTab !== null}
           isSubOverlayOpen={whatsappPreviewOpen || cyberSheetOpen}
+          audioStatus={tourAudioStatus}
+          onToggleAudio={toggleTourAudio}
+          onRetryAudioIfBlocked={recoverTourAudioOnGesture}
+          onStopAudio={stopTourAudioImmediately}
           onBack={handleTourBack}
           onNext={handleTourNext}
           onSkip={exitTour}

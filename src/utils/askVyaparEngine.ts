@@ -19,6 +19,7 @@ import type {
   ScreenAssistantContext,
 } from '../types/askVyapar';
 import type { NavTabId } from '../types/shell';
+import { TRANSLATIONS, type LanguageCode } from '../i18n';
 import type { CrossSellDecision } from './crossSellEngine';
 
 export interface ResolvedAnswer {
@@ -97,6 +98,21 @@ const UNRESOLVED_ISSUE_INTENTS = new Set<VyaparIntentId>([
   'follow_through_status',
 ]);
 
+const MIXED_LANGUAGE_ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
+  // Pending / Hindi / Hinglish / Indic
+  [/बकाया|लंबित|पेंडिंग|बाकी|বাঁকী|বাকি|બાકી|நிலுவை|ಬಾಕಿ|ബാക്കി|बाकी|ਬਕਾਇਆ|mera pending|mera payment|mera paisa/gi, ' pending payment '],
+  // Settlement
+  [/निपटान|सेटलमेंट|செட்டில்மென்ட்|தீர்வு|ಇತ್ಯರ್ಥ|സെറ്റിൽമെന്റ്|ਸੈਟਲਮੈਂਟ|સેટલમેન્ટ|সেটেলমেন্ট|নিষ্পত্তি/gi, ' settlement '],
+  // Collections / sales
+  [/बिक्री|वसूली|ਕੁਲ ਵਿਕਰੀ|ਵਿਕਰੀ|ਵਸੂਲੀ|விற்பனை|வசூல்|ಮಾರಾಟ|ಸಂಗ್ರಹ|വിൽപ്പന|ശേഖരം|বিক্রি|আদায়|વેચાણ|વસૂલાત|कलेक्शन|aaj ka sale|aaj ki bikri/gi, ' today sales collections '],
+  // Compare yesterday
+  [/कल|গতকাল|ગઈકાલ|நேற்று|ನಿನ್ನೆ|ഇന്നലെ|ਕੱਲ੍ਹ|kal se|compare|tulna/gi, ' yesterday compare '],
+  // Fraud / cyber insurance
+  [/धोखाधड़ी|फ्रॉड|साइबर|बीमा|மோசடி|காப்பீடு|ವಂಚನೆ|ವಿಮೆ|തട്ടിപ്പ്|ഇൻഷുറൻസ്|ਧੋਖਾਧੜੀ|ਬੀਮਾ|છેતરપિંડી|વીમો|জালিয়াতি|বীমা|suraksha/gi, ' cyber insurance fraud '],
+  // Report download
+  [/रिपोर्ट|डाउनलोड|அறிக்கை|பதிவிறக்கம்|ವರದಿ|ಡೌನ್‌ಲೋಡ್|റിപ്പോർട്ട്|ഡൗൺലോഡ്|ਰਿਪੋਰਟ|ਡਾਊਨਲੋਡ|રિપોર્ટ|ડાઉનલોડ|রিপোর্ট|ডাউনলোড/gi, ' download transaction report '],
+];
+
 function normalizeQuery(raw: string): string {
   let text = raw
     .trim()
@@ -107,7 +123,10 @@ function normalizeQuery(raw: string): string {
   for (const [pattern, replacement] of TYPO_REPLACEMENTS) {
     text = text.replace(pattern, replacement);
   }
-  return text.trim();
+  for (const [pattern, replacement] of MIXED_LANGUAGE_ALIASES) {
+    text = text.replace(pattern, replacement);
+  }
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 function hasExplicitBaselineDate(normalizedQuery: string): boolean {
@@ -161,8 +180,37 @@ function containsWholeTerm(haystack: string, term: string): boolean {
  */
 export function getScreenAssistantContext(
   activeTab: NavTabId,
-  activeScreen: ActiveScreenContextId
+  activeScreen: ActiveScreenContextId,
+  language: LanguageCode = 'en'
 ): ScreenAssistantContext {
+  if (language !== 'en') {
+    const tr = TRANSLATIONS[language].askVyapar;
+    const screenMap: Partial<Record<ActiveScreenContextId, string>> = {
+      bizview: tr.screens.bizview,
+      transaction: tr.screens.transaction,
+      payments: tr.screens.payments,
+      settlements: tr.screens.settlements,
+      profile: tr.screens.profile,
+      help_landing: TRANSLATIONS[language].help.title,
+      help_reports: TRANSLATIONS[language].bizview.reports,
+      support_draft_case_a: tr.screens.transaction,
+      support_draft_case_b: tr.screens.settlements,
+    };
+    return {
+      screenId: activeScreen,
+      tabId: activeTab,
+      screenLabel: screenMap[activeScreen] ?? SCREEN_LABELS[activeScreen],
+      greeting: tr.replies.defaultNote,
+      suggestedPrompts: [
+        tr.suggestions.pendingPayments,
+        tr.suggestions.explainSettlement,
+        tr.suggestions.summariseCollections,
+        tr.suggestions.reportHelp,
+      ],
+      inputPlaceholder: tr.inputPlaceholder,
+    };
+  }
+
   switch (activeScreen) {
     case 'help_reports':
       return {
@@ -937,9 +985,46 @@ export function resolveAskVyaparQuery(
   connectedSupplierContext?: ConfirmedSupplierContext | null,
   _activePersonaLabel?: string,
   conversationHistory?: readonly AskVyaparMessage[],
-  selectedRecordId?: 'case_a' | 'case_b' | null
+  selectedRecordId?: 'case_a' | 'case_b' | null,
+  language: LanguageCode = 'en'
 ): ResolvedAnswer {
   const normalized = normalizeQuery(rawQuery);
+  if (language !== 'en') {
+    const tr = TRANSLATIONS[language].askVyapar;
+    if (!normalized) {
+      return { text: tr.replies.defaultNote };
+    }
+    const q = normalized;
+    if (q.includes('pending') || q.includes('150') || q.includes('upi-case-a-001')) {
+      return {
+        text: `${tr.replies.pendingTitle}\n${tr.replies.pendingBody}`,
+        actions: [{ id: 'inspect_case_a', label: TRANSLATIONS[language].common.viewDetails, variant: 'primary' }],
+      };
+    }
+    if (q.includes('settlement') || q.includes('122') || q.includes('mismatch') || q.includes('st-241224-018')) {
+      return {
+        text: `${tr.replies.settlementTitle}\n${tr.replies.settlementBody}`,
+        actions: [{ id: 'inspect_case_b', label: TRANSLATIONS[language].common.viewDetails, variant: 'primary' }],
+      };
+    }
+    if (q.includes('yesterday') || q.includes('compare')) {
+      return { text: `${tr.replies.compareTitle}\n${tr.replies.compareBody}` };
+    }
+    if (q.includes('fraud') || q.includes('cyber') || q.includes('insurance')) {
+      return { text: `${tr.replies.fraudTitle}\n${tr.replies.fraudBody}` };
+    }
+    if (q.includes('report') || q.includes('download') || q.includes('csv')) {
+      return {
+        text: `${tr.replies.reportTitle}\n${tr.replies.reportBody}`,
+        actions: [{ id: 'download_transaction_report_csv', label: TRANSLATIONS[language].common.csvReady, variant: 'primary' }],
+      };
+    }
+    if (q.includes('sale') || q.includes('collection') || q.includes('today')) {
+      return { text: `${tr.replies.collectionsTitle}\n${tr.replies.collectionsBody}` };
+    }
+    return { text: tr.replies.defaultNote };
+  }
+
   if (!normalized) {
     return {
       text: 'Ask about sales, settlements, the ₹150 UPI payment, downloading a report, POS, Soundbox, SMS Pay, overdraft, supplier dues, or Cyber Insurance.',

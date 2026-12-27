@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Volume2,
 } from 'lucide-react';
-
+import { formatTemplate, useLanguage } from '../../i18n/LanguageContext';
 import { triggerTransactionReportDownload } from '../../utils/transactionReportCsv';
 
 interface BizViewBandTwoProps {
@@ -17,47 +17,51 @@ interface BizViewBandTwoProps {
   onActionNotice: (message: string) => void;
 }
 
-const ORDER_ITEMS = [
-  { id: 'qr', label: 'QR', Icon: QrCode, isAccent: true },
-  { id: 'soundbox', label: 'Soundbox', Icon: Volume2, isAccent: true },
-  { id: 'more', label: 'More', Icon: ChevronRight, isAccent: false },
-] as const;
-
-const REPORT_ITEMS = [
-  { id: 'transaction', label: 'Transaction', Icon: ReceiptText, available: true },
-  { id: 'settlement', label: 'Settlement', Icon: Landmark, available: false },
-  { id: 'mpr', label: 'MPR', Icon: FileSpreadsheet, available: false },
-] as const;
-
 export function BizViewBandTwo({
   suppressPromotions = false,
   onOpenReportsGuide,
   onActionNotice,
 }: BizViewBandTwoProps) {
+  const { t } = useLanguage();
+
+  const orderItems = [
+    { id: 'qr', label: t.bizview.orderQr, Icon: QrCode, isAccent: true },
+    { id: 'soundbox', label: t.bizview.orderSoundbox, Icon: Volume2, isAccent: true },
+    { id: 'more', label: t.bizview.orderMore, Icon: ChevronRight, isAccent: false },
+  ] as const;
+
+  const reportItems = [
+    { id: 'transaction', label: t.bizview.reportTransaction, Icon: ReceiptText, available: true },
+    { id: 'settlement', label: t.bizview.reportSettlement, Icon: Landmark, available: false },
+    { id: 'mpr', label: t.bizview.reportMpr, Icon: FileSpreadsheet, available: false },
+  ] as const;
+
   const handleDownloadTransactionReport = () => {
     const file = triggerTransactionReportDownload();
     onActionNotice(
-      `Downloaded ${file.filename} — sample summary only, not an official bank statement.`
+      formatTemplate(t.bizview.reportDownloadedNotice, {
+        filename: file.filename,
+      }),
     );
   };
 
   return (
-    <section aria-label="Order and request and Reports" className="space-y-5">
+    <section aria-label={`${t.bizview.orderAndRequest} / ${t.bizview.reports}`} className="space-y-5">
       {/* Order and request (reference 02) */}
       <div>
         <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[#1A1F2C]">
-          Order and request
+          {t.bizview.orderAndRequest}
         </h2>
 
         <div className="mt-3 rounded-[14px] border border-[#EDF0F5] bg-[#F5F7FA] px-3 py-5">
           <div className="grid grid-cols-3 gap-2">
-            {ORDER_ITEMS.map(({ id, label, Icon, isAccent }) => (
+            {orderItems.map(({ id, label, Icon, isAccent }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() =>
                   onActionNotice(
-                    `${label} ordering is not available here yet.`
+                    formatTemplate(t.bizview.orderUnavailableNotice, { label }),
                   )
                 }
                 className="flex min-h-[76px] flex-col items-center justify-center gap-2.5 rounded-[12px] p-2 transition-colors duration-150 hover:bg-white/80 active:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
@@ -70,7 +74,7 @@ export function BizViewBandTwo({
                     strokeWidth={1.8}
                   />
                 </span>
-                <span className="text-[13px] font-medium text-[#1A1F2C]">
+                <span className="text-center text-[13px] font-medium text-[#1A1F2C]">
                   {label}
                 </span>
               </button>
@@ -90,26 +94,26 @@ export function BizViewBandTwo({
               handleDownloadTransactionReport();
             }
           }}
-          className="flex w-full items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40 rounded-md"
+          className="flex w-full items-center justify-between gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
         >
           <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[#1A1F2C]">
-            Reports
+            {t.bizview.reports}
           </h2>
           <ChevronRight className="h-5 w-5 text-[#343B48]" strokeWidth={2} />
         </button>
 
         <p className="mt-1 text-[13px] text-[#5B6472]">
-          Download a sample Transaction CSV directly. Other report types aren&apos;t available here yet.
+          {t.bizview.reportsSubtitle}
         </p>
 
         <div className="mt-5 grid grid-cols-3 gap-2">
-          {REPORT_ITEMS.map(({ id, label, Icon, available }) =>
+          {reportItems.map(({ id, label, Icon, available }) =>
             available ? (
               <button
                 key={id}
                 type="button"
                 onClick={handleDownloadTransactionReport}
-                aria-label="Download Transaction report CSV"
+                aria-label={`${t.bizview.reportTransaction} CSV`}
                 className="flex min-h-[84px] flex-col items-center justify-center gap-2 rounded-[12px] p-2 transition-colors duration-150 hover:bg-white/80 active:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
               >
                 <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-[#EBEEF4]">
@@ -124,11 +128,11 @@ export function BizViewBandTwo({
                     <ArrowDown className="h-3 w-3" strokeWidth={2.5} />
                   </span>
                 </span>
-                <span className="text-[13px] font-semibold text-[#1A1F2C]">
+                <span className="text-center text-[13px] font-semibold text-[#1A1F2C]">
                   {label}
                 </span>
-                <span className="text-[10.5px] font-medium text-[#1349C5]">
-                  CSV ready
+                <span className="text-center text-[10.5px] font-medium text-[#1349C5]">
+                  {t.common.csvReady}
                 </span>
               </button>
             ) : (
@@ -143,33 +147,29 @@ export function BizViewBandTwo({
                     strokeWidth={1.75}
                   />
                 </span>
-                <span className="text-[13px] font-medium text-[#5B6472]">
+                <span className="text-center text-[13px] font-medium text-[#5B6472]">
                   {label}
                 </span>
-                <span className="text-[10.5px] text-[#7B8494]">
-                  Unavailable
+                <span className="text-center text-[10.5px] text-[#7B8494]">
+                  {t.common.unavailable}
                 </span>
               </div>
-            )
+            ),
           )}
         </div>
 
         <div className="mt-4 border-t border-[#E2E6EE] pt-3.5 text-center">
           <p className="text-[12.5px] font-medium text-[#7B8494]">
-            Custom date-range reports aren&apos;t available here yet.
+            {t.bizview.customReportsUnavailable}
           </p>
         </div>
       </div>
 
-      {/* Shop & Home Insurance banner (broken peeking fragment card removed) */}
+      {/* Shop & Home Insurance banner */}
       {!suppressPromotions && (
         <button
           type="button"
-          onClick={() =>
-            onActionNotice(
-              'Shop & Home Insurance details are not available from this banner yet.'
-            )
-          }
+          onClick={() => onActionNotice(t.bizview.shopBannerNotice)}
           className="flex w-full items-center justify-between gap-3 rounded-[14px] px-4 py-4 text-left text-white shadow-[0_2px_8px_rgba(11,77,63,0.16)] transition-opacity duration-150 hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F7659]/50"
           style={{
             background:
@@ -178,10 +178,10 @@ export function BizViewBandTwo({
         >
           <div className="min-w-0">
             <p className="text-[16px] font-bold leading-snug tracking-[-0.01em] text-white">
-              Har Risk Se Bacho!
+              {t.bizview.shopBannerTitle}
             </p>
             <p className="mt-1 text-[12.5px] leading-snug text-white/90">
-              Get Shop &amp; Home Insurance @ ₹16/day.
+              {t.bizview.shopBannerSubtitle}
             </p>
           </div>
 

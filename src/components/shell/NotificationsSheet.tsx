@@ -1,3 +1,4 @@
+import { formatTemplate, useLanguage } from '../../i18n/LanguageContext';
 import {
   AlertTriangle,
   CalendarClock,
@@ -51,6 +52,7 @@ export function NotificationsSheet({
   onOpenSavedRequest,
   onClose,
 }: NotificationsSheetProps) {
+  const { t } = useLanguage();
   const persona = CLOSING_PERSONAS[personaId];
 
   return (
@@ -58,11 +60,11 @@ export function NotificationsSheet({
       className="fixed inset-0 z-50 flex flex-col justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label="Notifications"
+      aria-label={t.notifications.title}
     >
       <button
         type="button"
-        aria-label="Close notifications"
+        aria-label={t.notifications.closeAria}
         onClick={onClose}
         className="fixed inset-0 bg-black/45 transition-opacity duration-200"
       />
@@ -75,16 +77,16 @@ export function NotificationsSheet({
         <header className="flex items-start justify-between gap-3 border-b border-[#EDF0F5] px-5 pb-3 pt-2">
           <div>
             <h2 className="text-[16.5px] font-bold text-[#1A1F2C]">
-              Notifications
+              {t.notifications.title}
             </h2>
             <p className="mt-0.5 text-[12px] text-[#5B6472]">
-              Updates from your current SmartHub Vyapar records
+              {t.notifications.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close notifications"
+            aria-label={t.notifications.closeAria}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#343B48] hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
           >
             <X className="h-5 w-5" strokeWidth={2} />
@@ -115,11 +117,16 @@ export function NotificationsSheet({
             )}
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                Pending UPI payment · {CASE_A_TRANSACTION.amountFormatted}
+                {formatTemplate(t.notifications.pendingUpiTitle, {
+                  amount: CASE_A_TRANSACTION.amountFormatted,
+                })}
               </p>
               <p className="mt-0.5 text-[12px] leading-snug text-[#5B6472] tabular-nums">
-                {CASE_A_TRANSACTION.reference} ({CASE_A_TRANSACTION.date},{' '}
-                {CASE_A_TRANSACTION.time}) — final acquirer confirmation is pending.
+                {formatTemplate(t.notifications.pendingUpiBody, {
+                  ref: CASE_A_TRANSACTION.reference,
+                  date: CASE_A_TRANSACTION.date,
+                  time: CASE_A_TRANSACTION.time,
+                })}
               </p>
             </div>
             <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#5B6472]" strokeWidth={2} />
@@ -148,12 +155,17 @@ export function NotificationsSheet({
             )}
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                Settlement difference · {CASE_B_SETTLEMENT.unmatchedAmountFormatted} unmatched
+                {formatTemplate(t.notifications.settlementDiffTitle, {
+                  amount: CASE_B_SETTLEMENT.unmatchedAmountFormatted,
+                })}
               </p>
               <p className="mt-0.5 text-[12px] leading-snug text-[#5B6472] tabular-nums">
-                {CASE_B_SETTLEMENT.reference} ({CASE_B_SETTLEMENT.date}) —{' '}
-                {CASE_B_SETTLEMENT.bankCreditReceivedFormatted} credited vs{' '}
-                {CASE_B_SETTLEMENT.expectedNetSettlementFormatted} expected net.
+                {formatTemplate(t.notifications.settlementDiffBody, {
+                  ref: CASE_B_SETTLEMENT.reference,
+                  date: CASE_B_SETTLEMENT.date,
+                  credited: CASE_B_SETTLEMENT.bankCreditReceivedFormatted,
+                  expected: CASE_B_SETTLEMENT.expectedNetSettlementFormatted,
+                })}
               </p>
             </div>
             <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#5B6472]" strokeWidth={2} />
@@ -170,11 +182,12 @@ export function NotificationsSheet({
               <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" strokeWidth={1.9} />
               <div className="min-w-0 flex-1">
                 <p className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                  Saved request · {req.reference}
+                  {formatTemplate(t.notifications.savedRequestTitle, {
+                    ref: req.reference,
+                  })}
                 </p>
                 <p className="mt-0.5 text-[12px] text-[#5B6472]">
-                  {req.issueType} — Saved · Not submitted to bank.
-                  {req.note.trim() ? ' Note attached.' : ''}
+                  {req.issueType} — {t.notifications.savedRequestStatus}
                 </p>
               </div>
               <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#5B6472]" strokeWidth={2} />
@@ -191,11 +204,15 @@ export function NotificationsSheet({
               <Link2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0B6B4F]" strokeWidth={1.9} />
               <div className="min-w-0 flex-1">
                 <p className="text-[13.5px] font-semibold text-[#1A1F2C] tabular-nums">
-                  Supplier payable · {confirmedConnectedContext.amountFormatted}
+                  {formatTemplate(t.notifications.supplierPayableTitle, {
+                    amount: confirmedConnectedContext.amountFormatted,
+                  })}
                 </p>
                 <p className="mt-0.5 text-[12px] text-[#5B6472]">
-                  {confirmedConnectedContext.supplierName} — due{' '}
-                  {confirmedConnectedContext.dueDate}.
+                  {formatTemplate(t.notifications.supplierPayableDue, {
+                    name: confirmedConnectedContext.supplierName,
+                    dueDate: confirmedConnectedContext.dueDate,
+                  })}
                 </p>
               </div>
               <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#0B6B4F]" strokeWidth={2} />
@@ -214,11 +231,15 @@ export function NotificationsSheet({
             />
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] font-semibold text-[#1A1F2C]">
-                Daily closing summary · {persona.totalCollectedFormatted}
+                {formatTemplate(t.notifications.dailyClosingTitle, {
+                  amount: persona.totalCollectedFormatted,
+                })}
               </p>
               <p className="mt-0.5 text-[12px] text-[#5B6472] tabular-nums">
-                Scheduled reminder: {formatTime12Hour(closingSchedule.timeValue)} (
-                {closingSchedule.language.toUpperCase()}). Separate from 22 Dec daily sales.
+                {formatTemplate(t.notifications.dailyClosingBody, {
+                  time: formatTime12Hour(closingSchedule.timeValue),
+                  lang: closingSchedule.language.toUpperCase(),
+                })}
               </p>
             </div>
             <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#5B6472]" strokeWidth={2} />
@@ -226,9 +247,7 @@ export function NotificationsSheet({
 
           <div className="flex items-start gap-2 rounded-[10px] border border-[#EDF0F5] bg-white px-3 py-2.5 text-[11.5px] text-[#5B6472]">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B4F]" strokeWidth={1.9} />
-            <p>
-              These updates reflect your current SmartHub Vyapar records. Live bank alerts aren&apos;t connected here.
-            </p>
+            <p>{t.notifications.footerNote}</p>
           </div>
         </div>
       </div>

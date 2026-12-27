@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { BIZVIEW_BASELINE } from '../../data/baseline';
+import { formatTemplate, useLanguage } from '../../i18n/LanguageContext';
 import type {
   ActiveScreenContextId,
   AskVyaparActionId,
@@ -37,8 +38,6 @@ interface AskVyaparFullScreenProps {
 
 /**
  * Approved Ask Vyapar Full-Screen Conversation View.
- * Keeps conversations separated by screen context while letting the merchant
- * deliberately reopen a previous thread via the History button.
  */
 export function AskVyaparFullScreen({
   context,
@@ -52,11 +51,26 @@ export function AskVyaparFullScreen({
   onClose,
   onActionNotice,
 }: AskVyaparFullScreenProps) {
+  const { language, t } = useLanguage();
   const [input, setInput] = useState('');
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
 
   const isViewingPrevious = viewingContextId !== context.screenId;
-  const viewingLabel = SCREEN_LABELS[viewingContextId];
+  const screenLabelsMap = t.askVyapar.screens as Record<string, string>;
+  const viewingLabel =
+    screenLabelsMap[viewingContextId] ??
+    (viewingContextId.startsWith('help') ? t.help.title : SCREEN_LABELS[viewingContextId]);
+
+  const tryAskingChips =
+    language === 'en'
+      ? FULL_SCREEN_TRY_ASKING
+      : [
+          t.askVyapar.suggestions.pendingPayments,
+          t.askVyapar.suggestions.explainSettlement,
+          t.askVyapar.suggestions.summariseCollections,
+          t.askVyapar.suggestions.protectFraud,
+          t.askVyapar.suggestions.reportHelp,
+        ];
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -71,7 +85,7 @@ export function AskVyaparFullScreen({
       className="fixed inset-0 z-50 mx-auto w-full max-w-[430px] overflow-x-hidden overflow-y-auto bg-white sm:shadow-[0_0_0_1px_#DCE2EC]"
       role="dialog"
       aria-modal="true"
-      aria-label="Ask Vyapar full screen assistant"
+      aria-label={t.askVyapar.fabLabel}
     >
       {/* Sticky full-screen header */}
       <header
@@ -83,7 +97,7 @@ export function AskVyaparFullScreen({
             <button
               type="button"
               onClick={onBackToHalfSheet}
-              aria-label="Back to half-sheet"
+              aria-label={t.common.back}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1A1F2C] transition-colors duration-150 hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
               <ArrowLeft className="h-[20px] w-[20px]" strokeWidth={2} />
@@ -92,7 +106,7 @@ export function AskVyaparFullScreen({
             <div className="flex min-w-0 items-center gap-2">
               <Sparkles className="h-[19px] w-[19px] shrink-0 text-[#1349C5]" strokeWidth={2} />
               <h1 className="truncate text-[17px] font-bold text-[#1A1F2C]">
-                Ask Vyapar
+                {t.askVyapar.fabLabel}
               </h1>
               <span className="hidden rounded-[6px] border border-[#C9D6EC] bg-white px-2 py-0.5 text-[11px] font-medium text-[#1349C5] sm:inline-flex">
                 {context.screenLabel}
@@ -104,7 +118,7 @@ export function AskVyaparFullScreen({
             <button
               type="button"
               onClick={() => setShowHistoryPanel((prev) => !prev)}
-              aria-label="Previous conversations"
+              aria-label={t.askVyapar.previousChats}
               aria-expanded={showHistoryPanel}
               className="flex h-9 w-9 items-center justify-center rounded-full text-[#343B48] transition-colors duration-150 hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
@@ -114,7 +128,7 @@ export function AskVyaparFullScreen({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Ask Vyapar"
+              aria-label={t.askVyapar.closeAria}
               className="flex h-9 w-9 items-center justify-center rounded-full text-[#343B48] transition-colors duration-150 hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
               <X className="h-[20px] w-[20px]" strokeWidth={2} />
@@ -127,12 +141,10 @@ export function AskVyaparFullScreen({
         {showHistoryPanel && (
           <div className="rounded-[12px] border border-[#DCE3EE] bg-[#F5F7FA] p-3.5 text-[12.5px] text-[#343B48]">
             <p className="font-semibold text-[#1A1F2C]">
-              Previous conversations
+              {t.askVyapar.previousChats}
             </p>
             {previousConversations.length === 0 ? (
-              <p className="mt-1 text-[#5B6472]">
-                No earlier conversations from other screens yet.
-              </p>
+              <p className="mt-1 text-[#5B6472]">—</p>
             ) : (
               <ul className="mt-2 space-y-1.5">
                 {previousConversations.map((entry) => (
@@ -154,7 +166,7 @@ export function AskVyaparFullScreen({
                         </p>
                       </div>
                       <span className="shrink-0 text-[11.5px] font-medium text-[#1349C5]">
-                        Continue
+                        {t.common.continue}
                       </span>
                     </button>
                   </li>
@@ -174,13 +186,13 @@ export function AskVyaparFullScreen({
           </span>
           <div>
             <p className="text-[22px] font-bold leading-tight tracking-[-0.02em] text-[#1A1F2C]">
-              Good evening,
+              {t.askVyapar.fabLabel}
             </p>
             <p className="mt-0.5 text-[15px] font-semibold text-[#1A1F2C]">
               {BIZVIEW_BASELINE.merchantName}
             </p>
-            <p className="mt-0.5 text-[13.5px] font-medium text-[#1349C5]">
-              I&apos;m Ask Vyapar, your business assistant.
+            <p className="mt-0.5 text-[13px] font-medium text-[#1349C5]">
+              {t.askVyapar.disclaimer}
             </p>
           </div>
         </div>
@@ -189,22 +201,18 @@ export function AskVyaparFullScreen({
         <div>
           <button
             type="button"
-            onClick={() =>
-              onActionNotice(
-                'Outlet-level breakdowns for 48 Locations are not available here.'
-              )
-            }
+            onClick={() => onActionNotice(t.placeholders.noLiveActions)}
             className="inline-flex h-9 max-w-full items-center gap-2 rounded-full border border-[#D4DAE4] bg-white px-3.5 text-[13px] font-medium text-[#1A1F2C] transition-colors duration-150 hover:bg-[#F5F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
           >
             <MapPin className="h-4 w-4 shrink-0 text-[#343B48]" strokeWidth={1.9} />
             <span className="truncate">
-              {BIZVIEW_BASELINE.merchantName} ({BIZVIEW_BASELINE.locationsLabel})
+              {BIZVIEW_BASELINE.merchantName} ({t.header.locationsLabel})
             </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-[#5B6472]" strokeWidth={2} />
           </button>
         </div>
 
-        {/* Composer bar — 16px prevents iOS Safari automatic focus zoom */}
+        {/* Composer bar */}
         <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
           <div className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-[#D4DAE4] bg-[#F5F7FA] px-4 focus-within:border-[#1349C5] focus-within:bg-white">
             <Search className="h-[19px] w-[19px] shrink-0 text-[#5B6472]" strokeWidth={1.9} />
@@ -214,17 +222,19 @@ export function AskVyaparFullScreen({
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 isViewingPrevious
-                  ? `Continue chat from ${viewingLabel}...`
-                  : 'Ask about sales, settlements, or tasks'
+                  ? formatTemplate(t.askVyapar.continuingFrom, {
+                      from: viewingLabel,
+                    })
+                  : t.askVyapar.inputPlaceholder
               }
-              aria-label="Ask Vyapar full screen question"
+              aria-label={t.askVyapar.inputPlaceholder}
               className="min-w-0 w-full bg-transparent text-[16px] leading-[1.3] text-[#1A1F2C] placeholder:text-[14px] placeholder:text-[#7B8494] focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
-            aria-label="Send message"
+            aria-label={t.askVyapar.sendAria}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0B4CE0] text-white shadow-[0_2px_8px_rgba(11,76,224,0.28)] transition-colors duration-150 hover:bg-[#093DB8] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4CE0]/50 focus-visible:ring-offset-2"
           >
             <Send className="h-[19px] w-[19px]" strokeWidth={2} />
@@ -235,16 +245,16 @@ export function AskVyaparFullScreen({
         <div>
           <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[#1A1F2C]">
             <MessageCircleQuestion className="h-4 w-4 text-[#343B48]" strokeWidth={2} />
-            <span>Try asking</span>
+            <span>{t.askVyapar.suggestedHeading}</span>
           </div>
 
           <div className="mt-2.5 flex flex-wrap gap-2">
-            {FULL_SCREEN_TRY_ASKING.map((chip) => (
+            {tryAskingChips.map((chip) => (
               <button
                 key={chip}
                 type="button"
                 onClick={() => onSendQuery(chip)}
-                className="rounded-full border border-[#C9D6EC] bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] active:bg-[#E1EAF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+                className="rounded-full border border-[#C9D6EC] bg-white px-3.5 py-1.5 text-left text-[12.5px] font-medium text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] active:bg-[#E1EAF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
               >
                 {chip}
               </button>
@@ -271,15 +281,16 @@ export function AskVyaparFullScreen({
           {isViewingPrevious && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#D4E0F5] bg-[#F3F7FE] px-3 py-2 text-[12px] text-[#343B48]">
               <span>
-                Continuing chat from <strong className="text-[#1A1F2C]">{viewingLabel}</strong>
-                {' · '}Current screen: <strong className="text-[#1A1F2C]">{context.screenLabel}</strong>
+                {formatTemplate(t.askVyapar.continuingFrom, { screen: viewingLabel })}
+                {' · '}
+                {formatTemplate(t.askVyapar.currentScreen, { screen: context.screenLabel })}
               </span>
               <button
                 type="button"
                 onClick={() => onSelectConversation(null)}
                 className="font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
               >
-                Back to {context.screenLabel}
+                {formatTemplate(t.askVyapar.backToScreen, { screen: context.screenLabel })}
               </button>
             </div>
           )}

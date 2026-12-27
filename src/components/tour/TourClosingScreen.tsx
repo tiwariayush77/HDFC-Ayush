@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import { HDFC_LOGO_SRC } from '../../types/shell';
-import {
-  TOUR_CLOSING_BRAND_LINE,
-  TOUR_CLOSING_CTA,
-  TOUR_CLOSING_LINE_1,
-  TOUR_CLOSING_LINE_2,
-} from '../../data/tourSteps';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface TourClosingScreenProps {
   audioStatus: 'idle' | 'playing' | 'muted' | 'blocked' | 'unavailable';
@@ -23,6 +18,7 @@ export function TourClosingScreen({
   onToggleAudio,
   onComplete,
 }: TourClosingScreenProps) {
+  const { t } = useLanguage();
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
@@ -53,7 +49,7 @@ export function TourClosingScreen({
       className="pointer-events-auto fixed inset-0 z-[90] flex items-center justify-center bg-[#001F3F]/80 backdrop-blur-[3px]"
       role="dialog"
       aria-modal="true"
-      aria-label="We understand your world — HDFC SmartHub Vyapar"
+      aria-label={`${t.tour.closingBrandLine} — HDFC SmartHub Vyapar`}
     >
       <div className="relative mx-auto flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-gradient-to-b from-[#002850] via-[#00315F] to-[#004C8F] text-white sm:h-auto sm:min-h-[600px] sm:rounded-[24px] sm:border sm:border-white/16 sm:shadow-[0_24px_64px_rgba(0,20,45,0.52)]">
         {/* Restrained HDFC red top accent bar */}
@@ -96,12 +92,12 @@ export function TourClosingScreen({
             disabled={audioStatus === 'unavailable'}
             aria-label={
               audioStatus === 'playing'
-                ? 'Mute tour sound'
+                ? t.tour.soundMute
                 : audioStatus === 'blocked'
-                  ? 'Sound paused by browser — tap to enable tour sound'
+                  ? t.tour.soundBlocked
                   : audioStatus === 'unavailable'
-                    ? 'Tour sound unavailable'
-                    : 'Enable tour sound'
+                    ? t.tour.soundUnavailable
+                    : t.tour.soundEnable
             }
             className="flex h-8 w-8 items-center justify-center rounded-full border border-white/18 bg-white/8 text-[#E5EFF9] transition-colors hover:bg-white/16 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
@@ -124,10 +120,10 @@ export function TourClosingScreen({
             }}
           >
             <p className="text-[22px] font-bold leading-[1.28] tracking-[-0.02em] text-white">
-              {TOUR_CLOSING_LINE_1}
+              {t.tour.closingLine1}
             </p>
             <p className="mx-auto max-w-[320px] text-[14px] leading-[1.6] text-[#E5EFF9]">
-              {TOUR_CLOSING_LINE_2}
+              {t.tour.closingLine2}
             </p>
           </div>
 
@@ -141,7 +137,7 @@ export function TourClosingScreen({
           >
             <div className="mx-auto mb-3.5 h-[2px] w-10 rounded-full bg-[#ED232A]" aria-hidden="true" />
             <p className="text-[20px] font-semibold tracking-[-0.015em] text-white">
-              {TOUR_CLOSING_BRAND_LINE}
+              {t.tour.closingBrandLine}
             </p>
           </div>
 
@@ -184,7 +180,7 @@ export function TourClosingScreen({
             onClick={onComplete}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-white px-5 text-[14.5px] font-semibold text-[#00315F] shadow-[0_6px_18px_rgba(0,18,40,0.22)] transition-colors hover:bg-[#E5EFF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#004C8F]"
           >
-            <span>{TOUR_CLOSING_CTA}</span>
+            <span>{t.tour.closingCta}</span>
             <ArrowRight className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </div>

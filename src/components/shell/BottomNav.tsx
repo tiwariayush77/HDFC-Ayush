@@ -5,6 +5,7 @@ import {
   ReceiptText,
   User,
 } from 'lucide-react';
+import { useLanguage } from '../../i18n/LanguageContext';
 import { SHELL_NAV_ITEMS, type NavTabId } from '../../types/shell';
 
 interface BottomNavProps {
@@ -59,14 +60,18 @@ function renderTabIcon(id: NavTabId, isActive: boolean) {
 }
 
 export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
+  const { t } = useLanguage();
+
   return (
     <nav
-      aria-label="Primary navigation"
+      data-tour-safe-bottom="true"
+      aria-label={t.nav.primaryAria}
       className="fixed bottom-0 inset-x-0 z-40 mx-auto w-full max-w-[430px] border-t border-[#E6EAF2] bg-white pb-safe shadow-[0_-2px_12px_rgba(16,24,40,0.05)] sm:shadow-[0_-2px_12px_rgba(16,24,40,0.05),0_0_0_1px_#DCE2EC]"
     >
-      <div className="grid h-[64px] w-full grid-cols-5 items-end px-1">
+      <div className="grid min-h-[64px] w-full grid-cols-5 items-end px-0.5">
         {SHELL_NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
+          const label = t.nav[item.id];
 
           if (item.id === 'payments') {
             return (
@@ -75,7 +80,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="group relative flex h-full flex-col items-center justify-end pb-2 focus-visible:outline-none"
+                className="group relative flex h-full min-h-[64px] flex-col items-center justify-end px-0.5 pb-1.5 pt-6 focus-visible:outline-none"
               >
                 {/* Elevated central circular Payments ₹ button protruding above bar */}
                 <span
@@ -97,13 +102,13 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 </span>
 
                 <span
-                  className={`mt-1 whitespace-nowrap text-[11px] leading-none transition-colors duration-150 ${
+                  className={`max-w-full truncate text-center text-[10.5px] leading-tight transition-colors duration-150 ${
                     isActive
                       ? 'font-semibold text-[#082468]'
                       : 'font-medium text-[#7B8494]'
                   }`}
                 >
-                  {item.label}
+                  {label}
                 </span>
               </button>
             );
@@ -115,19 +120,19 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className="flex h-full min-h-[44px] flex-col items-center justify-end gap-1.5 pb-2 transition-opacity duration-150 active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1349C5]/35"
+              className="flex h-full min-h-[64px] flex-col items-center justify-end gap-1 px-0.5 pb-1.5 transition-opacity duration-150 active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1349C5]/35"
             >
               <span className="flex h-6 items-center justify-center">
                 {renderTabIcon(item.id, isActive)}
               </span>
               <span
-                className={`whitespace-nowrap text-[11px] leading-none transition-colors duration-150 ${
+                className={`max-w-full truncate text-center text-[10.5px] leading-tight transition-colors duration-150 ${
                   isActive
                     ? 'font-semibold text-[#082468]'
                     : 'font-medium text-[#7B8494]'
                 }`}
               >
-                {item.label}
+                {label}
               </span>
             </button>
           );

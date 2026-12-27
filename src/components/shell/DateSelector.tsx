@@ -1,4 +1,5 @@
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../../i18n/LanguageContext';
 import { MERCHANT_IDENTITY } from '../../types/shell';
 
 interface DateSelectorProps {
@@ -14,6 +15,8 @@ export function DateSelector({
   onPrevious,
   onNext,
 }: DateSelectorProps) {
+  const { t } = useLanguage();
+
   return (
     <div
       data-tour-safe-top="true"
@@ -23,12 +26,12 @@ export function DateSelector({
         <div
           className="inline-flex h-10 max-w-full items-center gap-1 rounded-full border border-[#DDE2EC] bg-white px-1.5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
           role="group"
-          aria-label="Selected date"
+          aria-label={t.dateSelector.groupAria}
         >
           <button
             type="button"
             onClick={onPrevious}
-            aria-label="Previous date"
+            aria-label={t.dateSelector.previousAria}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#343B48] transition-colors duration-150 hover:bg-[#F2F4F8] active:bg-[#E7EBF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
           >
             <ChevronLeft className="h-[18px] w-[18px]" strokeWidth={2} />
@@ -49,7 +52,7 @@ export function DateSelector({
             type="button"
             onClick={canGoNext ? onNext : undefined}
             disabled={!canGoNext}
-            aria-label="Next date"
+            aria-label={t.dateSelector.nextAria}
             aria-disabled={!canGoNext}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#343B48] transition-colors duration-150 hover:bg-[#F2F4F8] active:bg-[#E7EBF2] disabled:text-[#CFD5DF] disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
           >

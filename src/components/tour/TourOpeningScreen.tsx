@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { HDFC_LOGO_SRC } from '../../types/shell';
-import {
-  TOUR_CLOSING_BRAND_LINE,
-  TOUR_INTRO_HEADING,
-  TOUR_INTRO_PROMISE,
-  TOUR_INTRO_SKIP_CTA,
-  TOUR_WELCOME_LOCKUP,
-} from '../../data/tourSteps';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface TourOpeningScreenProps {
   /** Fired exactly once when the ~3s launch sequence completes or Skip Intro is clicked */
@@ -23,6 +17,7 @@ const WELCOME_AUTO_ADVANCE_MS = 3200;
  * cleans up all timers on exit, and guarantees onComplete fires at most once.
  */
 export function TourOpeningScreen({ onComplete }: TourOpeningScreenProps) {
+  const { t } = useLanguage();
   const [stage, setStage] = useState(0);
   const timersRef = useRef<number[]>([]);
   const hasCompletedRef = useRef(false);
@@ -80,7 +75,7 @@ export function TourOpeningScreen({ onComplete }: TourOpeningScreenProps) {
       className="pointer-events-auto fixed inset-0 z-[100] flex items-center justify-center bg-[#001F3F]"
       role="dialog"
       aria-modal="true"
-      aria-label="Welcome to SmartHub Vyapar"
+      aria-label={t.tour.welcomeHeading}
     >
       <div className="relative mx-auto flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-gradient-to-b from-[#002850] via-[#00315F] to-[#004C8F] text-white sm:h-auto sm:min-h-[600px] sm:rounded-[24px] sm:border sm:border-white/16 sm:shadow-[0_24px_64px_rgba(0,18,42,0.55)]">
         {/* Restrained HDFC red top accent bar */}
@@ -143,7 +138,7 @@ export function TourOpeningScreen({ onComplete }: TourOpeningScreenProps) {
               />
             </div>
             <p className="text-[12.5px] font-semibold tracking-[0.03em] text-[#D7E7F8]">
-              {TOUR_WELCOME_LOCKUP}
+              {t.tour.welcomeLockup}
             </p>
           </div>
 
@@ -156,10 +151,10 @@ export function TourOpeningScreen({ onComplete }: TourOpeningScreenProps) {
             }}
           >
             <h1 className="text-[27px] font-bold leading-[1.2] tracking-[-0.025em] text-white sm:text-[28px]">
-              {TOUR_INTRO_HEADING}
+              {t.tour.welcomeHeading}
             </h1>
             <p className="mx-auto max-w-[270px] text-[15px] font-normal leading-[1.55] text-[#E5EFF9]">
-              {TOUR_INTRO_PROMISE}
+              {t.tour.welcomePromise}
             </p>
           </div>
 
@@ -176,7 +171,7 @@ export function TourOpeningScreen({ onComplete }: TourOpeningScreenProps) {
               aria-hidden="true"
             />
             <p className="text-[18px] font-semibold tracking-[-0.015em] text-white">
-              {TOUR_CLOSING_BRAND_LINE}
+              {t.tour.welcomeBrandLine}
             </p>
           </div>
         </div>
@@ -205,7 +200,7 @@ export function TourOpeningScreen({ onComplete }: TourOpeningScreenProps) {
             onClick={triggerCompleteOnce}
             className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border border-white/24 bg-white/10 px-4 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75"
           >
-            <span>{TOUR_INTRO_SKIP_CTA}</span>
+            <span>{t.tour.skipIntro}</span>
             <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.2} />
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { TOTAL_TOUR_STEPS } from '../../data/tourSteps';
 import { HDFC_LOGO_SRC } from '../../types/shell';
+import { formatTemplate, useLanguage } from '../../i18n/LanguageContext';
 
 interface AskVyaparDemoVideoModalProps {
   /** Opens existing approved Cyber Insurance detail sheet when merchant taps Explore */
@@ -36,13 +37,7 @@ interface DemoSceneSpec {
   audioSrc: string;
 }
 
-const DEMO_QUESTION = 'How can I protect my business from online payment fraud?';
-const DEMO_AI_UNDERSTANDING =
-  "That's a sensible thing to check when your business accepts regular online payments.";
-const DEMO_AI_RESPONSE =
-  "Based on what you've shared, I can also show you a protection option that may be relevant to your business. Would you like to explore it?";
-
-// Calm, unhurried scene timings calibrated to natural Indian English voiceover lengths
+// Base scene timings calibrated to natural Indian English voiceover lengths
 const DEMO_SCENES: readonly DemoSceneSpec[] = [
   {
     id: 1,
@@ -91,10 +86,28 @@ function getSceneForElapsed(ms: number): DemoSceneSpec {
   return DEMO_SCENES[0];
 }
 
+function findMatchingSpeechVoice(bcp47: string): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return null;
+  }
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return null;
+
+  const target = bcp47.toLowerCase();
+  const prefix = target.split('-')[0];
+  return (
+    voices.find((v) => v.lang.toLowerCase() === target) ??
+    voices.find((v) => v.lang.toLowerCase() === prefix) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith(`${prefix}-`)) ??
+    null
+  );
+}
+
 /**
  * Controlled full-screen in-app walkthrough for Step 4 with synchronised
- * Indian English voiceover narration, Pause/Play, Replay, scene jump controls,
- * and honest browser autoplay handling.
+ * English MP3 narration (for English mode) or device speechSynthesis fallback
+ * strictly when a matching BCP-47 voice is available for non-English modes.
+ * Never plays English narration MP3s when a non-English language is active.
  * Isolated from real Ask Vyapar chat history and recommendation counters.
  */
 export function AskVyaparDemoVideoModal({
@@ -103,19 +116,24 @@ export function AskVyaparDemoVideoModal({
   onContinue,
   onExit,
 }: AskVyaparDemoVideoModalProps) {
+  const { language, languageMeta, t } = useLanguage();
+  const isEnglish = language === 'en';
+  const demoText = t.tour.demo;
   const [elapsedMs, setElapsedMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [narrationStatus, setNarrationStatus] = useState<NarrationStatus>('idle');
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+  const [voicesVersion, setVoicesVersion] = useState(0);
 
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number | null>(null);
   const prefersReducedRef = useRef(false);
 
-  // Single-instance narration audio refs
+  // Single-instance narration audio refs (used strictly when language === 'en')
   const narrationRef = useRef<HTMLAudioElement | null>(null);
   const loadedSceneRef = useRef<SceneId | null>(null);
   const sceneAudioEndedRef = useRef<SceneId | null>(null);
+  const spokenSceneRef = useRef<SceneId | null>(null);
   const userMutedRef = useRef(false);
   const unavailableRef = useRef(false);
   const autoplayBlockedRef = useRef(false);
@@ -123,10 +141,65 @@ export function AskVyaparDemoVideoModal({
   const playInFlightRef = useRef(false);
   const retryCountRef = useRef(0);
 
-  const activeSceneSpec = getSceneForElapsed(elapsedMs);
+  const localizedScenes = useMemo<readonly DemoSceneSpec[]>(
+    () => [
+      { ...DEMO_SCENES[0], label: demoText.scene1Label },
+      { ...DEMO_SCENES[1], label: demoText.scene2Label },
+      { ...DEMO_SCENES[2], label: demoText.scene3Label },
+      { ...DEMO_SCENES[3], label: demoText.scene4Label },
+    ],
+    [demoText.scene1Label, demoText.scene2Label, demoText.scene3Label, demoText.scene4Label]
+  );
+
+  const matchedVoice = useMemo(() => {
+    if (isEnglish) return null;
+    void voicesVersion;
+    return findMatchingSpeechVoice(languageMeta.bcp47);
+  }, [isEnglish, languageMeta.bcp47, voicesVersion]);
+
+  const activeSceneSpec = localizedScenes[getSceneForElapsed(elapsedMs).id - 1];
   const scene = activeSceneSpec.id;
   const progress = Math.max(0, Math.min(1, elapsedMs / TOTAL_DURATION_MS));
   const isCompleted = progress >= 1;
+
+  const sceneNarrationLine = useCallback(
+    (sceneId: SceneId): string => {
+      switch (sceneId) {
+        case 1:
+          return demoText.narrationLines.scene1;
+        case 2:
+          return demoText.narrationLines.scene2;
+        case 3:
+          return demoText.narrationLines.scene3;
+        case 4:
+          return demoText.narrationLines.scene4;
+      }
+    },
+    [demoText.narrationLines]
+  );
+
+  const cancelSpeechSynthesis = useCallback(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore synthesis cancel errors
+      }
+    }
+  }, []);
+
+  // Refresh available speechSynthesis voices when browser loads them asynchronously
+  useEffect(() => {
+    if (isEnglish || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const handleVoicesChanged = () => setVoicesVersion((v) => v + 1);
+    synth.addEventListener?.('voiceschanged', handleVoicesChanged);
+    return () => {
+      synth.removeEventListener?.('voiceschanged', handleVoicesChanged);
+    };
+  }, [isEnglish]);
 
   // Respect prefers-reduced-motion: start paused with full question visible
   useEffect(() => {
@@ -203,10 +276,13 @@ export function AskVyaparDemoVideoModal({
       audio.removeAttribute('src');
       audio.load();
       narrationRef.current = null;
+      cancelSpeechSynthesis();
     };
-  }, []);
+  }, [cancelSpeechSynthesis]);
 
   const stopNarration = useCallback(() => {
+    cancelSpeechSynthesis();
+    spokenSceneRef.current = null;
     const audio = narrationRef.current;
     if (!audio) return;
     playInFlightRef.current = false;
@@ -216,10 +292,55 @@ export function AskVyaparDemoVideoModal({
     } catch {
       // Ignore seek errors before metadata loads
     }
-  }, []);
+  }, [cancelSpeechSynthesis]);
+
+  const playSceneSpeech = useCallback(
+    (sceneId: SceneId, restart = false) => {
+      if (isEnglish || isDisposingRef.current || userMutedRef.current) return;
+      if (!matchedVoice || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        setNarrationStatus('unavailable');
+        return;
+      }
+      if (!restart && spokenSceneRef.current === sceneId) {
+        return;
+      }
+      cancelSpeechSynthesis();
+      spokenSceneRef.current = sceneId;
+      try {
+        const utterance = new SpeechSynthesisUtterance(sceneNarrationLine(sceneId));
+        utterance.lang = languageMeta.bcp47;
+        utterance.voice = matchedVoice;
+        utterance.onstart = () => {
+          if (!isDisposingRef.current && !userMutedRef.current) {
+            setNarrationStatus('playing');
+          }
+        };
+        utterance.onend = () => {
+          if (!isDisposingRef.current && !userMutedRef.current) {
+            setNarrationStatus('idle');
+          }
+        };
+        utterance.onerror = () => {
+          if (!isDisposingRef.current && !userMutedRef.current) {
+            setNarrationStatus('unavailable');
+          }
+        };
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        setNarrationStatus('unavailable');
+      }
+    },
+    [isEnglish, matchedVoice, languageMeta.bcp47, sceneNarrationLine, cancelSpeechSynthesis]
+  );
 
   const playSceneAudio = useCallback(
     (sceneSpec: DemoSceneSpec, options: { restart?: boolean; source: 'auto' | 'gesture' | 'manual' }) => {
+      // Never play English MP3 narration when a non-English language is selected
+      if (!isEnglish) {
+        playSceneSpeech(sceneSpec.id, options.restart);
+        return;
+      }
+
       const audio = narrationRef.current;
       if (
         !audio ||
@@ -294,13 +415,51 @@ export function AskVyaparDemoVideoModal({
         }
       }
     },
-    []
+    [isEnglish, playSceneSpeech]
   );
 
-  // Sync narration playback cleanly with play/pause and scene progression
+  // Stop any previous language's narration cleanly on language switch
   useEffect(() => {
+    stopNarration();
+    loadedSceneRef.current = null;
+    sceneAudioEndedRef.current = null;
+    autoplayBlockedRef.current = false;
+    if (!isEnglish && !matchedVoice && !userMutedRef.current) {
+      setNarrationStatus('unavailable');
+    }
+  }, [language, isEnglish, matchedVoice, stopNarration]);
+
+  // Sync narration playback cleanly with play/pause, scene progression and language
+  useEffect(() => {
+    if (isDisposingRef.current) return;
+
+    if (!isEnglish) {
+      const audio = narrationRef.current;
+      if (audio) {
+        playInFlightRef.current = false;
+        audio.pause();
+      }
+      if (userMutedRef.current) {
+        cancelSpeechSynthesis();
+        setNarrationStatus('muted');
+        return;
+      }
+      if (!matchedVoice) {
+        cancelSpeechSynthesis();
+        setNarrationStatus('unavailable');
+        return;
+      }
+      if (!isPlaying) {
+        cancelSpeechSynthesis();
+        setNarrationStatus('paused');
+        return;
+      }
+      playSceneSpeech(scene, false);
+      return;
+    }
+
     const audio = narrationRef.current;
-    if (!audio || isDisposingRef.current || unavailableRef.current) return;
+    if (!audio || unavailableRef.current) return;
 
     if (userMutedRef.current) {
       audio.pause();
@@ -322,7 +481,7 @@ export function AskVyaparDemoVideoModal({
     }
 
     playSceneAudio(activeSceneSpec, { source: 'auto' });
-  }, [isPlaying, scene, activeSceneSpec, playSceneAudio]);
+  }, [isEnglish, matchedVoice, isPlaying, scene, activeSceneSpec, playSceneAudio, playSceneSpeech, cancelSpeechSynthesis]);
 
   // Real playback clock advancing smoothly across the 4 scenes
   useEffect(() => {
@@ -404,10 +563,30 @@ export function AskVyaparDemoVideoModal({
   // Smooth typing progression across Scene 1
   const typingProgress = Math.max(0, Math.min(1, (elapsedMs - 600) / 5200));
   const typedLength = prefersReducedRef.current
-    ? DEMO_QUESTION.length
-    : Math.round(typingProgress * DEMO_QUESTION.length);
+    ? demoText.question.length
+    : Math.round(typingProgress * demoText.question.length);
 
   const handleToggleMute = useCallback(() => {
+    if (!isEnglish) {
+      if (!matchedVoice) {
+        setNarrationStatus('unavailable');
+        return;
+      }
+      if (narrationStatus === 'playing' || !userMutedRef.current) {
+        userMutedRef.current = true;
+        cancelSpeechSynthesis();
+        setNarrationStatus('muted');
+        return;
+      }
+      userMutedRef.current = false;
+      if (isPlaying) {
+        playSceneSpeech(scene, true);
+      } else {
+        setNarrationStatus('paused');
+      }
+      return;
+    }
+
     const audio = narrationRef.current;
     if (!audio || unavailableRef.current) {
       setNarrationStatus('unavailable');
@@ -432,19 +611,21 @@ export function AskVyaparDemoVideoModal({
     } else {
       setNarrationStatus('paused');
     }
-  }, [narrationStatus, isPlaying, activeSceneSpec, playSceneAudio]);
+  }, [isEnglish, matchedVoice, narrationStatus, isPlaying, scene, activeSceneSpec, playSceneAudio, playSceneSpeech, cancelSpeechSynthesis]);
 
   const handleTogglePlay = useCallback(() => {
+    const canSpeak = isEnglish ? !unavailableRef.current : Boolean(matchedVoice);
     if (isCompleted) {
       loadedSceneRef.current = null;
       sceneAudioEndedRef.current = null;
+      spokenSceneRef.current = null;
       autoplayBlockedRef.current = false;
       stopNarration();
       setElapsedMs(0);
       setIsPlaying(true);
-      if (!userMutedRef.current && !unavailableRef.current) {
+      if (!userMutedRef.current && canSpeak) {
         retryCountRef.current = 0;
-        playSceneAudio(DEMO_SCENES[0], { restart: true, source: 'manual' });
+        playSceneAudio(localizedScenes[0], { restart: true, source: 'manual' });
       }
       return;
     }
@@ -454,46 +635,51 @@ export function AskVyaparDemoVideoModal({
     } else {
       autoplayBlockedRef.current = false;
       setIsPlaying(true);
-      if (!userMutedRef.current && !unavailableRef.current) {
+      if (!userMutedRef.current && canSpeak) {
         retryCountRef.current = 0;
         playSceneAudio(activeSceneSpec, { source: 'manual' });
       }
     }
-  }, [isCompleted, isPlaying, activeSceneSpec, stopNarration, playSceneAudio]);
+  }, [isEnglish, matchedVoice, isCompleted, isPlaying, activeSceneSpec, localizedScenes, stopNarration, playSceneAudio]);
 
   const handleReplay = useCallback(() => {
+    const canSpeak = isEnglish ? !unavailableRef.current : Boolean(matchedVoice);
     loadedSceneRef.current = null;
     sceneAudioEndedRef.current = null;
+    spokenSceneRef.current = null;
     autoplayBlockedRef.current = false;
     stopNarration();
     setElapsedMs(0);
     setIsPlaying(true);
-    if (!userMutedRef.current && !unavailableRef.current) {
+    if (!userMutedRef.current && canSpeak) {
       retryCountRef.current = 0;
-      playSceneAudio(DEMO_SCENES[0], { restart: true, source: 'manual' });
+      playSceneAudio(localizedScenes[0], { restart: true, source: 'manual' });
     }
-  }, [stopNarration, playSceneAudio]);
+  }, [isEnglish, matchedVoice, localizedScenes, stopNarration, playSceneAudio]);
 
   const handleJumpToScene = useCallback(
     (sceneSpec: DemoSceneSpec) => {
+      const canSpeak = isEnglish ? !unavailableRef.current : Boolean(matchedVoice);
       stopNarration();
       loadedSceneRef.current = null;
       sceneAudioEndedRef.current = null;
+      spokenSceneRef.current = null;
       autoplayBlockedRef.current = false;
       setElapsedMs(sceneSpec.startMs);
-      if (isPlaying && !userMutedRef.current && !unavailableRef.current) {
+      if (isPlaying && !userMutedRef.current && canSpeak) {
         retryCountRef.current = 0;
         playSceneAudio(sceneSpec, { restart: true, source: 'manual' });
       }
     },
-    [isPlaying, stopNarration, playSceneAudio]
+    [isEnglish, matchedVoice, isPlaying, stopNarration, playSceneAudio]
   );
 
   const handleExploreCyber = useCallback(() => {
     setIsPlaying(false);
     narrationRef.current?.pause();
+    cancelSpeechSynthesis();
     onExploreCyberInsurance();
-  }, [onExploreCyberInsurance]);
+  }, [cancelSpeechSynthesis, onExploreCyberInsurance]);
 
   const handleBackClick = useCallback(() => {
     stopNarration();
@@ -514,13 +700,18 @@ export function AskVyaparDemoVideoModal({
     ? { height: `${viewportHeight}px` }
     : undefined;
 
+  const stepCounterLabel = formatTemplate(t.tour.stepOf, {
+    step: 4,
+    total: TOTAL_TOUR_STEPS,
+  });
+
   return (
     <div
       style={containerHeightStyle}
       className="pointer-events-auto fixed inset-0 z-[90] flex items-center justify-center bg-[#001A36]/88 backdrop-blur-[3px]"
       role="dialog"
       aria-modal="true"
-      aria-label="Step 4 of 6 — Ask Vyapar walkthrough"
+      aria-label={`${stepCounterLabel} — ${demoText.exampleLabel}`}
     >
       <div className="relative mx-auto flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-gradient-to-b from-[#002850] via-[#00315F] to-[#004C8F] text-white sm:h-[min(88vh,760px)] sm:rounded-[22px] sm:border sm:border-white/16 sm:shadow-[0_24px_64px_rgba(0,18,42,0.55)]">
         {/* Restrained HDFC red top accent bar */}
@@ -531,10 +722,10 @@ export function AskVyaparDemoVideoModal({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-white tabular-nums">
-                4 of {TOTAL_TOUR_STEPS}
+                {stepCounterLabel}
               </span>
               <span className="truncate text-[10.5px] font-medium text-[#C9DDF4]">
-                Example walkthrough
+                {demoText.exampleLabel}
               </span>
             </div>
             <p className="mt-0.5 truncate text-[12px] font-semibold text-[#E5EFF9]">
@@ -548,12 +739,12 @@ export function AskVyaparDemoVideoModal({
                 type="button"
                 data-demo-audio-toggle="true"
                 onClick={handleToggleMute}
-                aria-label="Narration paused by browser — tap to enable sound"
-                title="Narration paused by browser — tap to enable"
+                aria-label={demoText.tapForSound}
+                title={demoText.tapForSound}
                 className="inline-flex h-8 items-center gap-1 rounded-full border border-white/28 bg-white/14 px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-white/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
                 <VolumeX className="h-3.5 w-3.5" strokeWidth={2.1} />
-                <span>Tap for sound</span>
+                <span>{demoText.tapForSound}</span>
               </button>
             ) : (
               <button
@@ -563,21 +754,17 @@ export function AskVyaparDemoVideoModal({
                 disabled={narrationStatus === 'unavailable'}
                 aria-label={
                   narrationStatus === 'playing'
-                    ? 'Mute narration'
+                    ? t.tour.soundMute
                     : narrationStatus === 'unavailable'
-                      ? 'Narration unavailable'
-                      : narrationStatus === 'muted'
-                        ? 'Unmute narration'
-                        : 'Enable narration'
+                      ? demoText.narrationUnavailable
+                      : t.tour.soundEnable
                 }
                 title={
                   narrationStatus === 'playing'
-                    ? 'Narration playing — tap to mute'
-                    : narrationStatus === 'muted'
-                      ? 'Narration muted — tap to unmute'
-                      : narrationStatus === 'unavailable'
-                        ? 'Narration unavailable'
-                        : 'Narration ready'
+                    ? t.tour.soundMute
+                    : narrationStatus === 'unavailable'
+                      ? demoText.narrationUnavailable
+                      : t.tour.soundEnable
                 }
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
@@ -593,13 +780,19 @@ export function AskVyaparDemoVideoModal({
               type="button"
               data-tour-exit="true"
               onClick={handleExitClick}
-              aria-label="Close walkthrough and exit tour"
+              aria-label={t.tour.exitTourAria}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
               <X className="h-4 w-4" strokeWidth={2.2} />
             </button>
           </div>
         </header>
+
+        {!isEnglish && narrationStatus === 'unavailable' && (
+          <div className="mx-4 mb-1 shrink-0 rounded-[8px] border border-white/18 bg-white/10 px-3 py-1.5 text-center text-[11px] font-medium leading-snug text-[#E5EFF9]">
+            {demoText.narrationUnavailable}
+          </div>
+        )}
 
         {/* Main portrait-first visual frame */}
         <main className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
@@ -622,7 +815,7 @@ export function AskVyaparDemoVideoModal({
                       Ask Vyapar
                     </p>
                     <p className="text-[10.5px] font-medium text-[#1349C5]">
-                      On BizView
+                      {t.askVyapar.screens.bizview}
                     </p>
                   </div>
                 </div>
@@ -643,16 +836,16 @@ export function AskVyaparDemoVideoModal({
                 {scene === 1 && (
                   <div className="space-y-3 demo-fade-in">
                     <div className="rounded-[12px] bg-[#F2F4F8] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#343B48]">
-                      Hello! How can I help with your business today?
+                      {demoText.greeting}
                     </div>
 
                     <div className="space-y-1.5">
                       <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#5B6472]">
-                        You ask
+                        {demoText.youAsk}
                       </p>
                       <div className="rounded-[14px] border border-[#C6D5EE] bg-[#F8FAFF] px-3.5 py-3 shadow-[0_2px_6px_rgba(19,73,197,0.06)]">
                         <p className="min-h-[38px] text-[13.5px] font-medium leading-[1.45] text-[#1A1F2C]">
-                          <span>{DEMO_QUESTION.slice(0, typedLength)}</span>
+                          <span>{demoText.question.slice(0, typedLength)}</span>
                           <span
                             className="demo-caret ml-[1px] inline-block h-[14px] w-[1.5px] translate-y-[2px] bg-[#1349C5]"
                             aria-hidden="true"
@@ -668,7 +861,7 @@ export function AskVyaparDemoVideoModal({
                     {/* Merchant's message */}
                     <div className="demo-fade-in flex justify-end">
                       <div className="max-w-[88%] rounded-[14px] rounded-tr-[4px] bg-[#082468] px-3.5 py-2.5 text-[13px] font-medium leading-[1.42] text-white">
-                        {DEMO_QUESTION}
+                        {demoText.question}
                       </div>
                     </div>
 
@@ -682,13 +875,13 @@ export function AskVyaparDemoVideoModal({
                       </span>
                       <div className="min-w-0 flex-1 space-y-2.5">
                         <div className="rounded-[14px] rounded-tl-[4px] border border-[#E2E8F4] bg-[#F7F9FC] px-3.5 py-2.5 text-[13px] leading-[1.48] text-[#1A1F2C]">
-                          {DEMO_AI_UNDERSTANDING}
+                          {demoText.aiUnderstanding}
                         </div>
 
                         {scene >= 3 && (
                           <div className="demo-fade-in space-y-2.5">
                             <p className="px-0.5 text-[12.5px] leading-[1.48] text-[#343B48]">
-                              {DEMO_AI_RESPONSE}
+                              {demoText.aiResponse}
                             </p>
 
                             {/* Helpful Cyber Insurance card using existing approved detail destination */}
@@ -702,10 +895,10 @@ export function AskVyaparDemoVideoModal({
                                 </span>
                                 <div className="min-w-0 flex-1">
                                   <p className="text-[13.5px] font-bold leading-snug text-[#082468]">
-                                    Cyber Insurance
+                                    {demoText.cyberTitle}
                                   </p>
                                   <p className="mt-0.5 text-[12px] leading-[1.35] text-[#4E5D73]">
-                                    Explore available cover
+                                    {demoText.cyberSubtitle}
                                   </p>
                                 </div>
                               </div>
@@ -715,7 +908,7 @@ export function AskVyaparDemoVideoModal({
                                 onClick={handleExploreCyber}
                                 className="mt-2.5 inline-flex h-8 w-full items-center justify-center rounded-[8px] border border-[#1349C5] bg-[#F4F7FC] px-3 text-[12px] font-semibold text-[#1349C5] transition-colors hover:bg-[#E7EEF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
                               >
-                                Explore
+                                {demoText.cyberCta}
                               </button>
                             </div>
                           </div>
@@ -728,7 +921,7 @@ export function AskVyaparDemoVideoModal({
 
               {/* Quiet caption bar inside frame */}
               <div className="shrink-0 border-t border-[#EDF0F5] bg-[#F8FAFD] px-3.5 py-2 text-center text-[11px] font-medium text-[#52627A]">
-                Illustrative example · Your chats remain unchanged
+                {demoText.caption}
               </div>
             </div>
           ) : (
@@ -748,7 +941,7 @@ export function AskVyaparDemoVideoModal({
               <div className="mb-4 h-[2px] w-10 rounded-full bg-[#ED232A]" aria-hidden="true" />
 
               <p className="max-w-[280px] text-[19px] font-semibold leading-[1.4] tracking-[-0.015em] text-white">
-                Whenever you need help, just ask. We&apos;re right here.
+                {demoText.endingLine}
               </p>
             </div>
           )}
@@ -761,12 +954,12 @@ export function AskVyaparDemoVideoModal({
             <div className="flex items-center justify-between text-[11px] font-medium text-[#D6E6F7] tabular-nums">
               <span>{formatTime(elapsedMs)}</span>
               <span className="flex items-center gap-1.5">
-                {DEMO_SCENES.map((spec) => (
+                {localizedScenes.map((spec) => (
                   <button
                     key={spec.id}
                     type="button"
                     onClick={() => handleJumpToScene(spec)}
-                    aria-label={`Jump to scene ${spec.id}: ${spec.label}`}
+                    aria-label={`${spec.id}: ${spec.label}`}
                     className={`h-1.5 rounded-full transition-all ${
                       scene === spec.id
                         ? 'w-4 bg-[#ED232A]'
@@ -794,18 +987,18 @@ export function AskVyaparDemoVideoModal({
               <button
                 type="button"
                 onClick={handleTogglePlay}
-                aria-label={isPlaying ? 'Pause walkthrough' : isCompleted ? 'Watch walkthrough again' : 'Play walkthrough'}
+                aria-label={isPlaying ? demoText.pause : isCompleted ? demoText.watchAgain : demoText.play}
                 className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-white/28 bg-white/12 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
                 {isPlaying ? (
                   <>
                     <Pause className="h-3.5 w-3.5" strokeWidth={2.2} />
-                    <span>Pause</span>
+                    <span>{demoText.pause}</span>
                   </>
                 ) : (
                   <>
                     <Play className="h-3.5 w-3.5 fill-current" />
-                    <span>{isCompleted ? 'Watch again' : 'Play'}</span>
+                    <span>{isCompleted ? demoText.watchAgain : demoText.play}</span>
                   </>
                 )}
               </button>
@@ -813,11 +1006,11 @@ export function AskVyaparDemoVideoModal({
               <button
                 type="button"
                 onClick={handleReplay}
-                aria-label="Replay walkthrough from start"
+                aria-label={demoText.replay}
                 className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-white/24 bg-white/8 px-2.5 text-[12px] font-semibold text-[#E5EFF9] transition-colors hover:bg-white/16 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
                 <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.1} />
-                <span>Replay</span>
+                <span>{demoText.replay}</span>
               </button>
             </div>
 
@@ -828,7 +1021,7 @@ export function AskVyaparDemoVideoModal({
                 className="inline-flex h-9 items-center gap-1 rounded-[8px] border border-white/28 bg-white/10 px-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/18 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
                 <ArrowLeft className="h-3 w-3" strokeWidth={2} />
-                <span>Back</span>
+                <span>{t.common.back}</span>
               </button>
 
               <button
@@ -836,7 +1029,7 @@ export function AskVyaparDemoVideoModal({
                 onClick={handleContinueClick}
                 className="inline-flex h-9 items-center gap-1 rounded-[8px] bg-white px-3.5 text-[12px] font-semibold text-[#00315F] transition-colors hover:bg-[#E5EFF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
               >
-                <span>Continue</span>
+                <span>{t.common.continue}</span>
                 <ArrowRight className="h-3 w-3" strokeWidth={2.2} />
               </button>
             </div>

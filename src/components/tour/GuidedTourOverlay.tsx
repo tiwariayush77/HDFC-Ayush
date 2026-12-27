@@ -12,6 +12,8 @@ import type { AskVyaparMode } from '../../types/askVyapar';
 import { AskVyaparDemoVideoModal } from './AskVyaparDemoVideoModal';
 import { TourClosingScreen } from './TourClosingScreen';
 import { computeTourLayout, type TourLayoutResult } from './tourPositioning';
+import type { TourAudioStatus } from '../../hooks/useTourAudio';
+import { formatTemplate, useLanguage } from '../../i18n/LanguageContext';
 
 export type TourViewMode = 'step' | 'closing';
 
@@ -25,6 +27,10 @@ interface GuidedTourOverlayProps {
   helpScreen: 'closed' | 'landing' | 'reports' | 'draft' | 'requests';
   closingSheetOpen: boolean;
   isSubOverlayOpen: boolean;
+  audioStatus: TourAudioStatus;
+  onToggleAudio: () => void;
+  onRetryAudioIfBlocked: () => void;
+  onStopAudio: () => void;
   onBack: () => void;
   onNext: () => void;
   onSkip: () => void;
@@ -33,15 +39,8 @@ interface GuidedTourOverlayProps {
   onExploreVideoCyberInsurance: () => void;
 }
 
-const TOUR_AUDIO_SRC = '/assets/aistudio/hdfc_gitter_9a4aa2db.mp3';
-const TOUR_AUDIO_TARGET_VOLUME = 0.1;
-const TOUR_AUDIO_FADE_IN_MS = 600;
-const TOUR_AUDIO_FADE_OUT_MS = 280;
-const TOUR_AUDIO_FADE_STEP_MS = 40;
 const TARGET_READY_TIMEOUT_MS = 1200;
-const MAX_AUTO_AUDIO_RETRIES = 3;
 
-type TourAudioStatus = 'idle' | 'playing' | 'muted' | 'blocked' | 'unavailable';
 type MeasureStatus = 'measuring' | 'ready' | 'fallback';
 
 function measureTopChromeInset(viewportHeight: number): number {
@@ -66,7 +65,7 @@ function measureTopChromeInset(viewportHeight: number): number {
 
 function measureBottomChromeInset(viewportHeight: number): number {
   const candidates = document.querySelectorAll(
-    '[data-tour-safe-bottom], nav[aria-label="Primary navigation"]'
+    '[data-tour-safe-bottom], nav[aria-label]'
   );
   let maxInset = 0;
 
@@ -123,6 +122,10 @@ export function GuidedTourOverlay({
   helpScreen,
   closingSheetOpen,
   isSubOverlayOpen,
+  audioStatus,
+  onToggleAudio,
+  onRetryAudioIfBlocked,
+  onStopAudio,
   onBack,
   onNext,
   onSkip,
@@ -130,330 +133,51 @@ export function GuidedTourOverlay({
   onCompleteClosing,
   onExploreVideoCyberInsurance,
 }: GuidedTourOverlayProps) {
+  const { t } = useLanguage();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const footerRef = useRef<HTMLDivElement | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const fadeTimerRef = useRef<number | null>(null);
-  const userMutedRef = useRef(false);
-  const audioUnavailableRef = useRef(false);
-  const playInFlightRef = useRef(false);
-  const isDisposingRef = useRef(false);
-  const pausedForVideoRef = useRef(false);
-  const autoRetryCountRef = useRef(0);
   const targetObserverRef = useRef<ResizeObserver | null>(null);
   const observedTargetRef = useRef<HTMLElement | null>(null);
   const scrolledForKeyRef = useRef<string | null>(null);
 
-  const [audioStatus, setAudioStatus] = useState<TourAudioStatus>('idle');
   const [measureStatus, setMeasureStatus] = useState<MeasureStatus>('measuring');
   const [layout, setLayout] = useState<TourLayoutResult | null>(null);
 
   const isStep4VideoOpen = mode === 'step' && step?.id === 'ask_demo';
 
-  const clearFadeTimer = useCallback(() => {
-    if (fadeTimerRef.current !== null) {
-      window.clearInterval(fadeTimerRef.current);
-      fadeTimerRef.current = null;
-    }
-  }, []);
-
-  const fadeAudioTo = useCallback(
-    (audio: HTMLAudioElement, targetVolume: number, durationMs: number, onDone?: () => void) => {
-      clearFadeTimer();
-      const startVolume = audio.volume;
-      const steps = Math.max(1, Math.round(durationMs / TOUR_AUDIO_FADE_STEP_MS));
-      let currentStep = 0;
-
-      fadeTimerRef.current = window.setInterval(() => {
-        currentStep += 1;
-        const progress = Math.min(1, currentStep / steps);
-        const nextVolume = startVolume + (targetVolume - startVolume) * progress;
-        audio.volume = Math.max(0, Math.min(1, nextVolume));
-
-        if (progress >= 1) {
-          clearFadeTimer();
-          onDone?.();
-        }
-      }, TOUR_AUDIO_FADE_STEP_MS);
-    },
-    [clearFadeTimer]
-  );
-
-  const stopAudioImmediately = useCallback(() => {
-    clearFadeTimer();
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.volume = 0;
-    audio.pause();
-    try {
-      audio.currentTime = 0;
-    } catch {
-      // Ignore seek errors if audio metadata was never loaded
-    }
-  }, [clearFadeTimer]);
-
-  const attemptStartAudio = useCallback(
-    (source: 'autoplay' | 'gesture' | 'manual') => {
-      const audio = audioRef.current;
-      if (
-        !audio ||
-        isDisposingRef.current ||
-        userMutedRef.current ||
-        audioUnavailableRef.current ||
-        pausedForVideoRef.current ||
-        playInFlightRef.current
-      ) {
-        return;
-      }
-
-      if (!audio.paused && !audio.ended) {
-        setAudioStatus('playing');
-        return;
-      }
-
-      if (source === 'gesture') {
-        if (autoRetryCountRef.current >= MAX_AUTO_AUDIO_RETRIES) {
-          return;
-        }
-        autoRetryCountRef.current += 1;
-      }
-
-      audio.loop = true;
-      audio.volume = 0;
-      playInFlightRef.current = true;
-
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-          .then(() => {
-            playInFlightRef.current = false;
-            if (
-              isDisposingRef.current ||
-              audioUnavailableRef.current ||
-              userMutedRef.current ||
-              pausedForVideoRef.current ||
-              audio.paused
-            ) {
-              return;
-            }
-            setAudioStatus('playing');
-            fadeAudioTo(audio, TOUR_AUDIO_TARGET_VOLUME, TOUR_AUDIO_FADE_IN_MS);
-          })
-          .catch(() => {
-            playInFlightRef.current = false;
-            if (isDisposingRef.current) return;
-            if (audioUnavailableRef.current) {
-              setAudioStatus('unavailable');
-            } else if (!userMutedRef.current && !pausedForVideoRef.current) {
-              setAudioStatus('blocked');
-            }
-          });
-      } else {
-        playInFlightRef.current = false;
-        if (!audio.paused) {
-          setAudioStatus('playing');
-          fadeAudioTo(audio, TOUR_AUDIO_TARGET_VOLUME, TOUR_AUDIO_FADE_IN_MS);
-        } else if (!userMutedRef.current && !pausedForVideoRef.current) {
-          setAudioStatus('blocked');
-        }
-      }
-    },
-    [fadeAudioTo]
-  );
-
-  // Single-instance audio lifecycle tied strictly to tour mount/unmount (includes closing screen)
-  useEffect(() => {
-    isDisposingRef.current = false;
-    userMutedRef.current = false;
-    pausedForVideoRef.current = false;
-    autoRetryCountRef.current = 0;
-    playInFlightRef.current = false;
-
-    if (typeof Audio === 'undefined') {
-      audioUnavailableRef.current = true;
-      setAudioStatus('unavailable');
-      return;
-    }
-
-    const audio = new Audio(TOUR_AUDIO_SRC);
-    audio.loop = true;
-    audio.preload = 'auto';
-    audio.volume = 0;
-    audioRef.current = audio;
-    audioUnavailableRef.current = false;
-
-    const handleError = () => {
-      if (isDisposingRef.current) return;
-      clearFadeTimer();
-      playInFlightRef.current = false;
-      audioUnavailableRef.current = true;
-      setAudioStatus('unavailable');
-    };
-
-    const handlePlaying = () => {
-      if (isDisposingRef.current || userMutedRef.current || audioUnavailableRef.current) return;
-      setAudioStatus('playing');
-    };
-
-    const handlePause = () => {
-      if (isDisposingRef.current || audioUnavailableRef.current || pausedForVideoRef.current) return;
-      if (userMutedRef.current) {
-        setAudioStatus('muted');
-      } else {
-        setAudioStatus('blocked');
-      }
-    };
-
-    audio.addEventListener('error', handleError);
-    audio.addEventListener('playing', handlePlaying);
-    audio.addEventListener('pause', handlePause);
-
-    attemptStartAudio('autoplay');
-
-    return () => {
-      isDisposingRef.current = true;
-      playInFlightRef.current = false;
-      audio.removeEventListener('error', handleError);
-      audio.removeEventListener('playing', handlePlaying);
-      audio.removeEventListener('pause', handlePause);
-      stopAudioImmediately();
-      audio.removeAttribute('src');
-      audio.load();
-      audioRef.current = null;
-    };
-  }, [attemptStartAudio, clearFadeTimer, stopAudioImmediately]);
-
-  // Pause tour audio cleanly while Step 4 full-screen walkthrough is open so nothing overlaps
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || isDisposingRef.current || audioUnavailableRef.current) return;
-
-    if (isStep4VideoOpen) {
-      pausedForVideoRef.current = true;
-      clearFadeTimer();
-      if (!audio.paused) {
-        audio.pause();
-      }
-      return;
-    }
-
-    if (pausedForVideoRef.current) {
-      pausedForVideoRef.current = false;
-      if (!userMutedRef.current) {
-        attemptStartAudio('autoplay');
-      }
-    }
-  }, [isStep4VideoOpen, attemptStartAudio, clearFadeTimer]);
-
-  // If browser blocked audible autoplay on launch, resume seamlessly on the first user interaction
-  useEffect(() => {
-    if (
-      audioStatus !== 'blocked' ||
-      userMutedRef.current ||
-      audioUnavailableRef.current ||
-      isStep4VideoOpen
-    ) {
-      return;
-    }
-
-    const handleFirstGesture = (event: Event) => {
-      if (
-        userMutedRef.current ||
-        audioUnavailableRef.current ||
-        isDisposingRef.current ||
-        pausedForVideoRef.current
-      ) {
-        return;
-      }
-      if (event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Tab')) {
-        return;
-      }
-      const target = event.target;
-      if (
-        target instanceof Element &&
-        (target.closest('[data-tour-audio-toggle]') || target.closest('[data-tour-exit]'))
-      ) {
-        return;
-      }
-      attemptStartAudio('gesture');
-    };
-
-    window.addEventListener('touchend', handleFirstGesture, { passive: true });
-    window.addEventListener('pointerup', handleFirstGesture, { passive: true });
-    window.addEventListener('click', handleFirstGesture, { passive: true });
-    window.addEventListener('keydown', handleFirstGesture, { passive: true });
-
-    return () => {
-      window.removeEventListener('touchend', handleFirstGesture);
-      window.removeEventListener('pointerup', handleFirstGesture);
-      window.removeEventListener('click', handleFirstGesture);
-      window.removeEventListener('keydown', handleFirstGesture);
-    };
-  }, [audioStatus, isStep4VideoOpen, attemptStartAudio]);
-
   const handleToggleAudio = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || audioUnavailableRef.current) {
-      setAudioStatus('unavailable');
-      return;
-    }
-
-    if (audioStatus === 'playing' || !audio.paused) {
-      userMutedRef.current = true;
-      setAudioStatus('muted');
-      fadeAudioTo(audio, 0, TOUR_AUDIO_FADE_OUT_MS, () => {
-        if (userMutedRef.current) {
-          audio.pause();
-        }
-      });
-      return;
-    }
-
-    userMutedRef.current = false;
-    autoRetryCountRef.current = 0;
-    attemptStartAudio('manual');
-  }, [audioStatus, attemptStartAudio, fadeAudioTo]);
-
-  const retryAudioIfBlocked = useCallback(() => {
-    if (
-      audioStatus === 'blocked' &&
-      !userMutedRef.current &&
-      !audioUnavailableRef.current &&
-      !pausedForVideoRef.current
-    ) {
-      attemptStartAudio('gesture');
-    }
-  }, [audioStatus, attemptStartAudio]);
+    onToggleAudio();
+  }, [onToggleAudio]);
 
   const handleSkipTour = useCallback(() => {
-    stopAudioImmediately();
+    onStopAudio();
     onSkip();
-  }, [stopAudioImmediately, onSkip]);
+  }, [onStopAudio, onSkip]);
 
   const handleCompleteClosing = useCallback(() => {
-    stopAudioImmediately();
+    onStopAudio();
     onCompleteClosing();
-  }, [stopAudioImmediately, onCompleteClosing]);
+  }, [onStopAudio, onCompleteClosing]);
 
   const handleNextStep = useCallback(() => {
     if (!isStep4VideoOpen && measureStatus === 'measuring') return;
-    retryAudioIfBlocked();
+    onRetryAudioIfBlocked();
     onNext();
-  }, [isStep4VideoOpen, measureStatus, retryAudioIfBlocked, onNext]);
+  }, [isStep4VideoOpen, measureStatus, onRetryAudioIfBlocked, onNext]);
 
   const handleFinishStep = useCallback(() => {
     if (measureStatus === 'measuring') return;
-    retryAudioIfBlocked();
+    onRetryAudioIfBlocked();
     onFinish();
-  }, [measureStatus, retryAudioIfBlocked, onFinish]);
+  }, [measureStatus, onRetryAudioIfBlocked, onFinish]);
 
   const handleBackStep = useCallback(() => {
     if (mode === 'step' && !isStep4VideoOpen && measureStatus === 'measuring') return;
-    retryAudioIfBlocked();
+    onRetryAudioIfBlocked();
     onBack();
-  }, [mode, isStep4VideoOpen, measureStatus, retryAudioIfBlocked, onBack]);
+  }, [mode, isStep4VideoOpen, measureStatus, onRetryAudioIfBlocked, onBack]);
 
   // Dynamic spotlight target follows the live interactive sub-state within each step
   const effectiveSelector = (() => {
@@ -740,13 +464,19 @@ export function GuidedTourOverlay({
         opacity: 0,
       };
 
+  const localizedStep = t.tour.steps[step.id];
+  const stepCounterLabel = formatTemplate(t.tour.stepOf, {
+    step: step.stepNumber,
+    total: TOTAL_TOUR_STEPS,
+  });
+
   return (
     <div
       className="pointer-events-none fixed inset-0 z-[70]"
       role="dialog"
       aria-modal="false"
       aria-busy={!isReady}
-      aria-label={`Guided tour: ${step.stepNumber} of ${TOTAL_TOUR_STEPS} — ${step.title}`}
+      aria-label={`${stepCounterLabel} — ${localizedStep.title}`}
     >
       {/* Spotlight synced strictly to measured destination target */}
       {spotlightRect ? (
@@ -785,7 +515,7 @@ export function GuidedTourOverlay({
           >
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-white tabular-nums">
-                {step.stepNumber} of {TOTAL_TOUR_STEPS}
+                {stepCounterLabel}
               </span>
               <div className="flex items-center gap-1" aria-hidden="true">
                 {Array.from({ length: TOTAL_TOUR_STEPS }).map((_, idx) => (
@@ -809,12 +539,12 @@ export function GuidedTourOverlay({
                   type="button"
                   data-tour-audio-toggle="true"
                   onClick={handleToggleAudio}
-                  aria-label="Sound paused by browser — tap to enable tour sound"
-                  title="Sound paused by browser — tap to enable"
+                  aria-label={t.tour.soundBlocked}
+                  title={t.tour.soundEnable}
                   className="inline-flex h-6 items-center gap-1 rounded-full border border-white/28 bg-white/14 px-2 text-[10.5px] font-semibold text-white transition-colors hover:bg-white/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   <VolumeX className="h-3 w-3" strokeWidth={2.2} />
-                  <span>Sound</span>
+                  <span>{t.tour.soundBlocked}</span>
                 </button>
               ) : (
                 <button
@@ -824,17 +554,17 @@ export function GuidedTourOverlay({
                   disabled={audioStatus === 'unavailable'}
                   aria-label={
                     audioStatus === 'playing'
-                      ? 'Mute tour sound'
+                      ? t.tour.soundMute
                       : audioStatus === 'unavailable'
-                        ? 'Tour sound unavailable'
-                        : 'Enable tour sound'
+                        ? t.tour.soundUnavailable
+                        : t.tour.soundEnable
                   }
                   title={
                     audioStatus === 'playing'
-                      ? 'Sound on — tap to mute'
+                      ? t.tour.soundMute
                       : audioStatus === 'unavailable'
-                        ? 'Tour audio file unavailable (public/assets/aistudio/hdfc_gitter_9a4aa2db.mp3)'
-                        : 'Sound off — tap to enable'
+                        ? t.tour.soundUnavailable
+                        : t.tour.soundEnable
                   }
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#E5EFF9] transition-colors hover:bg-white/14 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
@@ -850,7 +580,7 @@ export function GuidedTourOverlay({
                 type="button"
                 data-tour-exit="true"
                 onClick={handleSkipTour}
-                aria-label="Exit guided tour"
+                aria-label={t.tour.exitTourAria}
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#E5EFF9] transition-colors hover:bg-white/14 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -864,10 +594,10 @@ export function GuidedTourOverlay({
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 pb-2.5"
           >
             <h3 className="text-[14.5px] font-bold leading-snug tracking-[-0.01em] text-white">
-              {step.title}
+              {localizedStep.title}
             </h3>
             <p className="mt-1 text-[12.5px] font-medium leading-[1.45] text-[#E5EFF9]">
-              {step.body}
+              {localizedStep.body}
             </p>
           </div>
 
@@ -882,7 +612,7 @@ export function GuidedTourOverlay({
               onClick={handleSkipTour}
               className="rounded-md px-1.5 py-1 text-[12px] font-semibold text-[#E5EFF9] transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
-              Skip Tour
+              {t.tour.skipTour}
             </button>
 
             <div className="flex items-center gap-1.5">
@@ -893,7 +623,7 @@ export function GuidedTourOverlay({
                 className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-white/30 bg-white/10 px-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/18 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
                 <ArrowLeft className="h-3 w-3" strokeWidth={2} />
-                <span>Back</span>
+                <span>{t.common.back}</span>
               </button>
 
               {isLast ? (
@@ -904,7 +634,7 @@ export function GuidedTourOverlay({
                   className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-white px-3.5 text-[12px] font-semibold text-[#00315F] transition-colors hover:bg-[#E5EFF9] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#004C8F]"
                 >
                   <Check className="h-3.5 w-3.5" strokeWidth={2.2} />
-                  <span>Finish</span>
+                  <span>{t.common.finish}</span>
                 </button>
               ) : (
                 <button
@@ -913,7 +643,7 @@ export function GuidedTourOverlay({
                   disabled={!isReady}
                   className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-white px-3.5 text-[12px] font-semibold text-[#00315F] transition-colors hover:bg-[#E5EFF9] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#004C8F]"
                 >
-                  <span>Next</span>
+                  <span>{t.common.next}</span>
                   <ArrowRight className="h-3 w-3" strokeWidth={2} />
                 </button>
               )}

@@ -11,7 +11,7 @@ import {
   User,
   Volume2,
 } from 'lucide-react';
-
+import { useLanguage } from '../../i18n/LanguageContext';
 import { evaluateHelpSearch } from '../../utils/helpSearch';
 
 interface HelpLandingViewProps {
@@ -35,55 +35,8 @@ interface HelpCategory {
   isCircleRupee?: boolean;
 }
 
-const HELP_CATEGORIES: HelpCategory[] = [
-  {
-    id: 'profile',
-    title: 'Profile',
-    subtitle: 'Email & GSTIN, ME code, TID(s), Add staff',
-    keywords: ['profile', 'email', 'gstin', 'me code', 'tid', 'staff'],
-    Icon: User,
-  },
-  {
-    id: 'payments',
-    title: 'Payments',
-    subtitle: 'Link based payments, QR, Transactions',
-    keywords: ['payments', 'link', 'qr', 'transaction', 'transactions', 'upi'],
-    Icon: IndianRupee,
-    isCircleRupee: true,
-  },
-  {
-    id: 'settlements',
-    title: 'Settlements',
-    subtitle: 'Instant Settlement, Settlement information',
-    keywords: ['settlement', 'settlements', 'instant', 'payout', 'credit'],
-    Icon: Landmark,
-  },
-  {
-    id: 'reports',
-    title: 'Reports',
-    subtitle: 'Settlement, Transactions Request',
-    keywords: ['report', 'reports', 'download', 'mpr', 'transaction report', 'monthly', 'custom'],
-    Icon: FileSearch,
-  },
-  {
-    id: 'pos',
-    title: 'PoS/mPOS Device',
-    subtitle: 'Paper Rolls, POS related issues.',
-    keywords: ['pos', 'mpos', 'device', 'paper', 'terminal', 'card'],
-    Icon: CreditCard,
-  },
-  {
-    id: 'soundbox',
-    title: 'Soundbox & QR',
-    subtitle: 'UPI QR, Soundbox related issues.',
-    keywords: ['soundbox', 'qr', 'upi qr', 'speaker'],
-    Icon: Volume2,
-  },
-];
-
 /**
- * Reproduces original 08_Help_and_Support_Landing.png:
- * Back header, VIEW TICKETS, heading, Search for "Profile", and exact 6 category cards.
+ * Reproduces original Help & Support Landing with global 9-language localisation.
  */
 export function HelpLandingView({
   onBack,
@@ -96,16 +49,66 @@ export function HelpLandingView({
   onOpenSavedRequests,
   savedRequestCount = 0,
 }: HelpLandingViewProps) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState('');
 
+  const helpCategories: HelpCategory[] = useMemo(
+    () => [
+      {
+        id: 'profile',
+        title: t.help.categories.profileTitle,
+        subtitle: t.help.categories.profileSub,
+        keywords: ['profile', 'email', 'gstin', 'me code', 'tid', 'staff'],
+        Icon: User,
+      },
+      {
+        id: 'payments',
+        title: t.help.categories.paymentsTitle,
+        subtitle: t.help.categories.paymentsSub,
+        keywords: ['payments', 'link', 'qr', 'transaction', 'transactions', 'upi'],
+        Icon: IndianRupee,
+        isCircleRupee: true,
+      },
+      {
+        id: 'settlements',
+        title: t.help.categories.settlementsTitle,
+        subtitle: t.help.categories.settlementsSub,
+        keywords: ['settlement', 'settlements', 'instant', 'payout', 'credit'],
+        Icon: Landmark,
+      },
+      {
+        id: 'reports',
+        title: t.help.categories.reportsTitle,
+        subtitle: t.help.categories.reportsSub,
+        keywords: ['report', 'reports', 'download', 'mpr', 'transaction report', 'monthly', 'custom'],
+        Icon: FileSearch,
+      },
+      {
+        id: 'pos',
+        title: t.help.categories.posTitle,
+        subtitle: t.help.categories.posSub,
+        keywords: ['pos', 'mpos', 'device', 'paper', 'terminal', 'card'],
+        Icon: CreditCard,
+      },
+      {
+        id: 'soundbox',
+        title: t.help.categories.soundboxTitle,
+        subtitle: t.help.categories.soundboxSub,
+        keywords: ['soundbox', 'qr', 'upi qr', 'speaker'],
+        Icon: Volume2,
+      },
+    ],
+    [t],
+  );
+
   const searchResult = useMemo(
-    () => evaluateHelpSearch(query, HELP_CATEGORIES),
-    [query]
+    () => evaluateHelpSearch(query, helpCategories),
+    [query, helpCategories],
   );
 
   const filteredCategories = useMemo(
-    () => HELP_CATEGORIES.filter((cat) => searchResult.matchedCategoryIds.includes(cat.id)),
-    [searchResult.matchedCategoryIds]
+    () => helpCategories.filter((cat) => searchResult.matchedCategoryIds.includes(cat.id)),
+    [helpCategories, searchResult.matchedCategoryIds],
   );
 
   const {
@@ -124,24 +127,24 @@ export function HelpLandingView({
 
   return (
     <div
-      className="fixed inset-y-0 inset-x-0 z-40 mx-auto w-full max-w-[430px] overflow-y-auto bg-[#F8F9FC] sm:shadow-[0_0_0_1px_#DCE2EC]"
+      className="fixed inset-x-0 inset-y-0 z-40 mx-auto w-full max-w-[430px] overflow-y-auto bg-[#F8F9FC] sm:shadow-[0_0_0_1px_#DCE2EC]"
       role="region"
-      aria-label="Help and Support"
+      aria-label={t.help.title}
     >
-      {/* Top Bar matching reference 08 */}
+      {/* Top Bar */}
       <header className="sticky top-0 z-20 border-b border-[#EDF0F5] bg-[#F8F9FC]">
         <div className="flex h-[58px] w-full items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={onBack}
-              aria-label="Back"
+              aria-label={t.common.back}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1A1F2C] transition-colors duration-150 hover:bg-[#ECEFF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
               <ArrowLeft className="h-[20px] w-[20px]" strokeWidth={2} />
             </button>
             <h1 className="truncate text-[18px] font-semibold text-[#1A1F2C]">
-              Help &amp; Support
+              {t.help.title}
             </h1>
           </div>
 
@@ -151,32 +154,32 @@ export function HelpLandingView({
               if (onOpenSavedRequests) {
                 onOpenSavedRequests();
               } else {
-                onActionNotice(
-                  'Live support tickets are not connected here yet.'
-                );
+                onActionNotice(t.help.noLiveTicketsNotice);
               }
             }}
-            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[12.5px] font-semibold tracking-[0.02em] text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
+            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[12px] font-semibold tracking-[0.02em] text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
           >
-            {savedRequestCount > 0 ? `VIEW TICKETS (${savedRequestCount})` : 'VIEW TICKETS'}
+            {savedRequestCount > 0
+              ? `${t.help.viewTickets} (${savedRequestCount})`
+              : t.help.viewTickets}
           </button>
         </div>
       </header>
 
       <div className="w-full px-4 pb-24 pt-6">
         <h2 className="text-center text-[18px] font-semibold tracking-[-0.01em] text-[#1A1F2C]">
-          What do you need help with ?
+          {t.help.questionHeading}
         </h2>
 
-        {/* Search input with exact placeholder */}
+        {/* Search input */}
         <div className="mt-5 flex h-12 items-center gap-2.5 rounded-[10px] border border-[#E6EAF2] bg-[#F1F2F6] px-3.5 focus-within:border-[#1349C5] focus-within:bg-white">
           <Search className="h-[19px] w-[19px] shrink-0 text-[#6F7682]" strokeWidth={1.85} />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder='Search for "Profile"'
-            aria-label="Search help topics"
+            placeholder={t.help.searchPlaceholder}
+            aria-label={t.help.searchAria}
             className="w-full bg-transparent text-[14px] text-[#1A1F2C] placeholder:text-[#7D8490] focus:outline-none"
           />
         </div>
@@ -184,7 +187,7 @@ export function HelpLandingView({
         {/* Short query guidance */}
         {tooShort && (
           <div className="mt-4 rounded-[12px] border border-[#E6EAF2] bg-white px-4 py-3 text-center text-[13px] text-[#5B6472]">
-            Enter at least 2 characters to search help topics.
+            {t.help.tooShort}
           </div>
         )}
 

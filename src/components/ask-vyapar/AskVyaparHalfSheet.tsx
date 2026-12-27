@@ -9,6 +9,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { formatTemplate, useLanguage } from '../../i18n/LanguageContext';
 import type {
   ActiveScreenContextId,
   AskVyaparActionId,
@@ -71,6 +72,7 @@ export function AskVyaparHalfSheet({
   tourSuggestedPrompts,
   tourTakeawayLine,
 }: AskVyaparHalfSheetProps) {
+  const { t } = useLanguage();
   const [input, setInput] = useState('');
   const [showPreviousList, setShowPreviousList] = useState(false);
   const [keyboardViewport, setKeyboardViewport] = useState<{
@@ -90,7 +92,6 @@ export function AskVyaparHalfSheet({
     }
   }, [displayedMessages.length, viewingContextId]);
 
-  // Keep half-sheet cleanly docked above the mobile software keyboard without global transforms
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -145,17 +146,17 @@ export function AskVyaparHalfSheet({
       className="fixed inset-0 z-50 flex flex-col justify-end overflow-x-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label="Ask Vyapar contextual assistant"
+      aria-label={t.askVyapar.fabLabel}
     >
-      {/* Dimmed backdrop preserving visibility of active underlying screen */}
+      {/* Dimmed backdrop */}
       <button
         type="button"
-        aria-label="Close Ask Vyapar"
+        aria-label={t.askVyapar.closeAria}
         onClick={onClose}
         className="fixed inset-0 bg-black/45 transition-opacity duration-200"
       />
 
-      {/* Rounded bottom half-sheet aligned to responsive app width */}
+      {/* Rounded bottom half-sheet */}
       <div
         style={sheetMaxHeightStyle}
         className={`relative z-10 mx-auto flex w-full max-w-[430px] flex-col overflow-x-hidden rounded-t-[24px] bg-white shadow-[0_-8px_32px_rgba(16,24,40,0.22)] ${
@@ -166,12 +167,11 @@ export function AskVyaparHalfSheet({
             : 'max-h-[82dvh]'
         }`}
       >
-        {/* Drag handle */}
         <div className="flex justify-center pt-2.5 pb-1">
           <span className="h-1 w-10 rounded-full bg-[#D0D5DF]" aria-hidden="true" />
         </div>
 
-        {/* Sheet Header with restrained bordered current-screen indicator */}
+        {/* Sheet Header */}
         <div
           data-tour="ask-half-sheet-header"
           className="flex items-start justify-between gap-3 px-4 pb-3 pt-1.5 md:px-6"
@@ -189,10 +189,14 @@ export function AskVyaparHalfSheet({
 
             <div className="min-w-0">
               <h2 className="text-[16px] font-bold leading-tight text-[#1A1F2C]">
-                Ask Vyapar
+                {t.askVyapar.fabLabel}
               </h2>
               <div className="mt-1 inline-flex max-w-full items-center rounded-[6px] border border-[#C9D6EC] bg-white px-2 py-0.5 text-[11.5px] font-medium text-[#1349C5]">
-                <span className="truncate">Context: {context.screenLabel}</span>
+                <span className="truncate">
+                  {formatTemplate(t.askVyapar.contextPrefix, {
+                    screen: context.screenLabel,
+                  })}
+                </span>
               </div>
             </div>
           </div>
@@ -202,7 +206,7 @@ export function AskVyaparHalfSheet({
               type="button"
               data-tour="ask-expand-btn"
               onClick={onExpand}
-              aria-label="Expand Ask Vyapar to full screen"
+              aria-label={t.askVyapar.expandAria}
               className="flex h-9 w-9 items-center justify-center rounded-full text-[#343B48] transition-colors duration-150 hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
               <Maximize2 className="h-[18px] w-[18px]" strokeWidth={2} />
@@ -211,7 +215,7 @@ export function AskVyaparHalfSheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Ask Vyapar"
+              aria-label={t.askVyapar.closeAria}
               className="flex h-9 w-9 items-center justify-center rounded-full text-[#343B48] transition-colors duration-150 hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
               <X className="h-[20px] w-[20px]" strokeWidth={2} />
@@ -221,24 +225,27 @@ export function AskVyaparHalfSheet({
 
         {/* Scrollable Sheet Body */}
         <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 pb-3 md:px-6">
-          {/* Compact banner when deliberately viewing a previous screen's conversation */}
           {isViewingPrevious && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#D4E0F5] bg-[#F3F7FE] px-3 py-2 text-[12px] text-[#343B48]">
               <span>
-                Continuing chat from <strong className="text-[#1A1F2C]">{viewingLabel}</strong>
-                {' · '}Current screen: <strong className="text-[#1A1F2C]">{context.screenLabel}</strong>
+                {formatTemplate(t.askVyapar.continuingFrom, { from: viewingLabel })}
+                {' · '}
+                {formatTemplate(t.askVyapar.currentScreen, {
+                  screen: context.screenLabel,
+                })}
               </span>
               <button
                 type="button"
                 onClick={() => onSelectConversation(null)}
                 className="font-semibold text-[#1349C5] underline underline-offset-2 hover:opacity-80"
               >
-                Back to {context.screenLabel}
+                {formatTemplate(t.askVyapar.backToScreen, {
+                  screen: context.screenLabel,
+                })}
               </button>
             </div>
           )}
 
-          {/* Embedded 5-step contextual resolver when launched from a specific record */}
           {!isViewingPrevious &&
             !isPreviewMode &&
             resolverCaseId &&
@@ -253,14 +260,12 @@ export function AskVyaparHalfSheet({
               />
             )}
 
-          {/* Contextual greeting only when viewing the active screen without resolver */}
           {!isViewingPrevious && !resolverCaseId && (
             <div className="rounded-[14px] bg-[#F2F4F8] px-4 py-3 text-[13.5px] leading-relaxed text-[#1A1F2C] tabular-nums">
               {context.greeting}
             </div>
           )}
 
-          {/* Messages for ONLY the currently selected conversation thread (or non-destructive tour preview) */}
           {displayedMessages.length > 0 && (
             <AskVyaparConversation
               messages={displayedMessages}
@@ -269,18 +274,16 @@ export function AskVyaparHalfSheet({
             />
           )}
 
-          {/* Subtle onboarding takeaway after the merchant taps a real question */}
           {tourTakeawayLine && displayedMessages.length > 0 && !isViewingPrevious && (
             <p className="rounded-[10px] border border-[#D4E0F5] bg-[#F3F7FE] px-3 py-2 text-[12px] font-medium leading-[1.4] text-[#082468]">
               {tourTakeawayLine}
             </p>
           )}
 
-          {/* Suggested prompts for the active screen (shown when on current screen) */}
           {!isViewingPrevious && (
             <div>
               <p className="text-[12.5px] font-medium text-[#343B48]">
-                Suggested for {context.screenLabel}
+                {t.askVyapar.suggestedHeading}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {(tourSuggestedPrompts && tourSuggestedPrompts.length > 0
@@ -300,18 +303,17 @@ export function AskVyaparHalfSheet({
             </div>
           )}
 
-          {/* Compact, discoverable switcher for previous conversations from other screens */}
           {previousConversations.length > 0 && (
             <div className="border-t border-[#EDF0F5] pt-2.5">
               <button
                 type="button"
                 onClick={() => setShowPreviousList((prev) => !prev)}
                 aria-expanded={showPreviousList}
-                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#5B6472] transition-colors hover:text-[#1349C5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40 rounded-sm"
+                className="inline-flex items-center gap-1.5 rounded-sm text-[12px] font-medium text-[#5B6472] transition-colors hover:text-[#1349C5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
               >
                 <History className="h-3.5 w-3.5" strokeWidth={1.9} />
                 <span>
-                  Previous conversations ({previousConversations.length})
+                  {t.askVyapar.previousChats} ({previousConversations.length})
                 </span>
                 {showPreviousList ? (
                   <ChevronUp className="h-3.5 w-3.5" strokeWidth={2} />
@@ -347,7 +349,7 @@ export function AskVyaparHalfSheet({
                             </p>
                           </div>
                           <span className="shrink-0 text-[11px] font-medium text-[#1349C5]">
-                            Continue
+                            {t.common.continue}
                           </span>
                         </button>
                       </li>
@@ -375,22 +377,27 @@ export function AskVyaparHalfSheet({
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   isViewingPrevious
-                    ? `Continue chat from ${viewingLabel}...`
+                    ? formatTemplate(t.askVyapar.continuingFrom, {
+                        from: viewingLabel,
+                      })
                     : context.inputPlaceholder
                 }
-                aria-label="Ask Vyapar question"
+                aria-label={t.askVyapar.inputPlaceholder}
                 className="min-w-0 w-full bg-transparent text-[16px] leading-[1.3] text-[#1A1F2C] placeholder:text-[14px] placeholder:text-[#7B8494] focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
-              aria-label="Send message"
+              aria-label={t.askVyapar.sendAria}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0B4CE0] text-white shadow-[0_2px_8px_rgba(11,76,224,0.28)] transition-colors duration-150 hover:bg-[#093DB8] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4CE0]/50 focus-visible:ring-offset-2"
             >
               <Send className="h-[18px] w-[18px]" strokeWidth={2} />
             </button>
           </div>
+          <p className="mt-1.5 text-center text-[10.5px] text-[#7B8494]">
+            {t.askVyapar.disclaimer}
+          </p>
         </form>
       </div>
     </div>

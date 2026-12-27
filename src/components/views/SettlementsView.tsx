@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BIZVIEW_BASELINE } from '../../data/baseline';
 import { CASE_B_SETTLEMENT } from '../../data/caseB';
+import { formatTemplate, useLanguage } from '../../i18n/LanguageContext';
 import { SettlementReconciliation } from '../settlements/SettlementReconciliation';
 
 interface SettlementsViewProps {
@@ -25,6 +26,7 @@ export function SettlementsView({
   onOpenSupportDraft,
   onOpenResolver,
 }: SettlementsViewProps) {
+  const { t } = useLanguage();
   const [inspectOpen, setInspectOpen] = useState(false);
   const showDiscrepancy = inspectOpen || tourInspectOpen;
   const reconciliationRef = useRef<HTMLDivElement | null>(null);
@@ -42,14 +44,14 @@ export function SettlementsView({
       {/* Page heading */}
       <div>
         <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#1A1F2C]">
-          Settlements
+          {t.settlements.heading}
         </h1>
         <p className="mt-1 text-[13px] text-[#5B6472]">
-          Compare settled amounts, deductions, and unmatched differences.
+          {t.settlements.subtitle}
         </p>
       </div>
 
-      {/* Dataset 1 Baseline Settlement — strictly separated from Case B */}
+      {/* Dataset 1 Baseline Settlement */}
       <button
         type="button"
         onClick={onOpenBizView}
@@ -62,18 +64,22 @@ export function SettlementsView({
             </span>
             <div className="min-w-0">
               <p className="text-[12px] font-medium text-[#5B6472]">
-                BizView baseline · {BIZVIEW_BASELINE.dateFull}
+                {t.settlements.baselinePrefix} · {BIZVIEW_BASELINE.dateFull}
               </p>
               <p className="mt-0.5 text-[15px] font-semibold text-[#1A1F2C] tabular-nums">
-                {BIZVIEW_BASELINE.settledAmountFormatted} settled ·{' '}
-                {BIZVIEW_BASELINE.deductionsPlainFormatted} deductions
+                {formatTemplate(t.settlements.baselineSummary, {
+                  settled: BIZVIEW_BASELINE.settledAmountFormatted,
+                  deductions: BIZVIEW_BASELINE.deductionsPlainFormatted,
+                })}
               </p>
             </div>
           </div>
           <ChevronRight className="h-5 w-5 shrink-0 text-[#5B6472]" strokeWidth={2} />
         </div>
         <p className="mt-2.5 text-[12px] text-[#5B6472]">
-          Pending settlement: {BIZVIEW_BASELINE.pendingSettlementFormatted}.
+          {formatTemplate(t.settlements.pendingSettlementLine, {
+            amount: BIZVIEW_BASELINE.pendingSettlementFormatted,
+          })}
         </p>
       </button>
 
@@ -81,7 +87,7 @@ export function SettlementsView({
       <div className="flex items-center gap-3" aria-hidden="true">
         <span className="h-px flex-1 bg-[#E2E6EE]" />
         <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5B6472]">
-          Settlement with difference
+          {t.settlements.divider}
         </span>
         <span className="h-px flex-1 bg-[#E2E6EE]" />
       </div>
@@ -103,19 +109,19 @@ export function SettlementsView({
 
           <div className="mt-3.5 grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div>
-              <p className="text-[12px] text-[#CFD9F0]">Gross eligible sales</p>
+              <p className="text-[12px] text-[#CFD9F0]">{t.settlements.grossEligibleSales}</p>
               <p className="mt-0.5 text-[22px] font-bold leading-tight tabular-nums">
                 {CASE_B_SETTLEMENT.grossEligibleSalesFormatted}
               </p>
             </div>
             <div>
-              <p className="text-[12px] text-[#CFD9F0]">Bank credit received</p>
+              <p className="text-[12px] text-[#CFD9F0]">{t.settlements.bankCreditReceived}</p>
               <p className="mt-0.5 text-[22px] font-bold leading-tight tabular-nums">
                 {CASE_B_SETTLEMENT.bankCreditReceivedFormatted}
               </p>
             </div>
-            <div className="col-span-2 border-t border-white/15 pt-3 sm:col-span-1 sm:border-t-0 sm:border-l sm:pl-4 sm:pt-0">
-              <p className="text-[12px] text-[#FBD38D]">Unmatched amount</p>
+            <div className="col-span-2 border-t border-white/15 pt-3 sm:col-span-1 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+              <p className="text-[12px] text-[#FBD38D]">{t.settlements.unmatchedAmount}</p>
               <p className="mt-0.5 text-[22px] font-bold leading-tight text-[#FBD38D] tabular-nums">
                 {CASE_B_SETTLEMENT.unmatchedAmountFormatted}
               </p>
@@ -124,13 +130,13 @@ export function SettlementsView({
 
           <dl className="mt-4 grid grid-cols-2 gap-2.5 border-t border-white/15 pt-3 text-[12.5px]">
             <div>
-              <dt className="text-[#CFD9F0]">Settlement reference</dt>
+              <dt className="text-[#CFD9F0]">{t.settlements.referenceLabel}</dt>
               <dd className="mt-0.5 font-semibold text-white tabular-nums">
                 {CASE_B_SETTLEMENT.reference}
               </dd>
             </div>
             <div className="text-right sm:text-left">
-              <dt className="text-[#CFD9F0]">Settlement date</dt>
+              <dt className="text-[#CFD9F0]">{t.settlements.dateLabel}</dt>
               <dd className="mt-0.5 font-medium text-white tabular-nums">
                 {CASE_B_SETTLEMENT.date}
               </dd>
@@ -138,8 +144,8 @@ export function SettlementsView({
           </dl>
         </article>
 
-        {/* Merchant-friendly summary answering what is confirmed vs unmatched */}
-        <div className="rounded-[14px] border border-[#E6EAF2] bg-[#F4F6FA] p-4 space-y-3">
+        {/* Merchant-friendly summary */}
+        <div className="space-y-3 rounded-[14px] border border-[#E6EAF2] bg-[#F4F6FA] p-4">
           <div className="flex items-start gap-2.5">
             <AlertTriangle
               className="mt-0.5 h-[19px] w-[19px] shrink-0 text-[#B45309]"
@@ -147,42 +153,49 @@ export function SettlementsView({
             />
             <div>
               <h2 className="text-[14.5px] font-semibold text-[#1A1F2C]">
-                What happened in {CASE_B_SETTLEMENT.reference}
+                {formatTemplate(t.settlements.whatHappenedTitle, {
+                  ref: CASE_B_SETTLEMENT.reference,
+                })}
               </h2>
               <p className="mt-1 text-[13px] leading-relaxed text-[#343B48] tabular-nums">
-                Bank credit ({CASE_B_SETTLEMENT.bankCreditReceivedFormatted}) is{' '}
-                {CASE_B_SETTLEMENT.grossToCreditDifferenceFormatted} below gross eligible sales (
-                {CASE_B_SETTLEMENT.grossEligibleSalesFormatted}). Verified deductions account for{' '}
-                {CASE_B_SETTLEMENT.verifiedDeductionsFormatted}, leaving{' '}
+                {CASE_B_SETTLEMENT.bankCreditReceivedFormatted} /{' '}
+                {CASE_B_SETTLEMENT.grossEligibleSalesFormatted} (−
+                {CASE_B_SETTLEMENT.grossToCreditDifferenceFormatted}) ·{' '}
+                {CASE_B_SETTLEMENT.verifiedDeductionsFormatted} ·{' '}
                 <span className="font-semibold text-[#B45309]">
-                  {CASE_B_SETTLEMENT.unmatchedAmountFormatted} unmatched
+                  {CASE_B_SETTLEMENT.unmatchedAmountFormatted}
                 </span>
-                .
               </p>
             </div>
           </div>
 
           <dl className="grid grid-cols-1 gap-3 border-t border-[#E1E5ED] pt-3 text-[13px] sm:grid-cols-2">
             <div>
-              <dt className="font-semibold text-[#0B6B4F]">Confirmed deductions</dt>
+              <dt className="font-semibold text-[#0B6B4F]">
+                {t.settlements.confirmedDeductions}
+              </dt>
               <dd className="mt-0.5 text-[#5B6472] tabular-nums">
-                {CASE_B_SETTLEMENT.processingChargesFormatted} processing charges +{' '}
-                {CASE_B_SETTLEMENT.gstFormatted} GST ={' '}
-                {CASE_B_SETTLEMENT.verifiedDeductionsFormatted}.
+                {CASE_B_SETTLEMENT.processingChargesFormatted} +{' '}
+                {CASE_B_SETTLEMENT.gstFormatted} ={' '}
+                {CASE_B_SETTLEMENT.verifiedDeductionsFormatted}
               </dd>
             </div>
             <div>
-              <dt className="font-semibold text-[#B45309]">Unmatched gap</dt>
+              <dt className="font-semibold text-[#B45309]">
+                {t.settlements.unmatchedGap}
+              </dt>
               <dd className="mt-0.5 text-[#5B6472] tabular-nums">
-                {CASE_B_SETTLEMENT.expectedNetSettlementFormatted} expected net −{' '}
-                {CASE_B_SETTLEMENT.bankCreditReceivedFormatted} received ={' '}
-                {CASE_B_SETTLEMENT.unmatchedAmountFormatted}.
+                {CASE_B_SETTLEMENT.expectedNetSettlementFormatted} −{' '}
+                {CASE_B_SETTLEMENT.bankCreditReceivedFormatted} ={' '}
+                {CASE_B_SETTLEMENT.unmatchedAmountFormatted}
               </dd>
             </div>
           </dl>
 
           <p className="border-t border-[#E1E5ED] pt-2.5 text-[12px] text-[#5B6472]">
-            Separate from the 22 December 2026 BizView settled total ({BIZVIEW_BASELINE.settledAmountFormatted}).
+            {formatTemplate(t.settlements.separateNote, {
+              amount: BIZVIEW_BASELINE.settledAmountFormatted,
+            })}
           </p>
         </div>
 
@@ -191,7 +204,6 @@ export function SettlementsView({
           <SettlementReconciliation highlighted={showDiscrepancy} />
         </div>
 
-        {/* Contextual unmatched discrepancy & Ask Vyapar entry point */}
         <div data-tour="settlement-discrepancy-focus" className="space-y-2.5">
           {showDiscrepancy && (
             <div className="rounded-[14px] border border-[#D4E0F5] bg-[#F3F7FE] p-4">
@@ -199,12 +211,14 @@ export function SettlementsView({
                 <Info className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#1349C5]" strokeWidth={1.9} />
                 <div className="text-[13px] leading-relaxed text-[#343B48] tabular-nums">
                   <p className="font-semibold text-[#1A1F2C]">
-                    Discrepancy inspection · {CASE_B_SETTLEMENT.reference}
+                    {formatTemplate(t.settlements.discrepancyInspection, {
+                      ref: CASE_B_SETTLEMENT.reference,
+                    })}
                   </p>
                   <p className="mt-1">
-                    Only the {CASE_B_SETTLEMENT.unmatchedAmountFormatted} shortfall between expected net settlement (
-                    {CASE_B_SETTLEMENT.expectedNetSettlementFormatted}) and bank credit received (
-                    {CASE_B_SETTLEMENT.bankCreditReceivedFormatted}) is unmatched. The reason for this difference isn&apos;t confirmed yet.
+                    {CASE_B_SETTLEMENT.expectedNetSettlementFormatted} −{' '}
+                    {CASE_B_SETTLEMENT.bankCreditReceivedFormatted} ={' '}
+                    {CASE_B_SETTLEMENT.unmatchedAmountFormatted}
                   </p>
                 </div>
               </div>
@@ -217,13 +231,11 @@ export function SettlementsView({
             className="flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[#082468] px-4 text-[13.5px] font-semibold text-white transition-colors duration-150 hover:bg-[#0B3087] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
           >
             <Sparkles className="h-[17px] w-[17px]" strokeWidth={2} />
-            <span>Understand settlement details (Ask Vyapar)</span>
+            <span>{t.settlements.askVyaparCta}</span>
           </button>
         </div>
 
-        {/* Secondary Contextual Actions */}
         <div className="space-y-2.5">
-
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
               type="button"
@@ -231,7 +243,7 @@ export function SettlementsView({
               className="flex h-11 items-center justify-center gap-2 rounded-[10px] border border-[#1349C5] bg-white px-4 text-[13.5px] font-semibold text-[#1349C5] transition-colors duration-150 hover:bg-[#EEF3FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
             >
               <SearchCheck className="h-[18px] w-[18px]" strokeWidth={1.9} />
-              <span>Inspect discrepancy</span>
+              <span>{t.settlements.inspectCta}</span>
             </button>
 
             <button
@@ -240,13 +252,13 @@ export function SettlementsView({
               className="flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1349C5] px-4 text-[13.5px] font-semibold text-white transition-colors duration-150 hover:bg-[#0F3DAA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/50 focus-visible:ring-offset-2"
             >
               <MessageSquareText className="h-[18px] w-[18px]" strokeWidth={1.9} />
-              <span>Prepare support request</span>
+              <span>{t.settlements.prepareSupportCta}</span>
             </button>
           </div>
         </div>
 
         <p className="text-center text-[11.5px] text-[#7B8494]">
-          Settlement status updates only after bank confirmation — live bank credit status is not connected here.
+          {t.settlements.footerNote}
         </p>
       </section>
     </div>
