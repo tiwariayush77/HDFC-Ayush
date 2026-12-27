@@ -15,7 +15,10 @@ export function DateSelector({
   onNext,
 }: DateSelectorProps) {
   return (
-    <div className="sticky top-[60px] z-20 mx-auto w-full max-w-[430px] border-b border-[#F2F4F8] bg-white/95 backdrop-blur-sm sm:shadow-[0_0_0_1px_#DCE2EC]">
+    <div
+      data-tour-safe-top="true"
+      className="sticky top-[60px] z-20 mx-auto w-full max-w-[430px] border-b border-[#F2F4F8] bg-white/95 backdrop-blur-sm sm:shadow-[0_0_0_1px_#DCE2EC]"
+    >
       <div className="flex w-full items-center justify-center px-4 py-2.5">
         <div
           className="inline-flex h-10 max-w-full items-center gap-1 rounded-full border border-[#DDE2EC] bg-white px-1.5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"

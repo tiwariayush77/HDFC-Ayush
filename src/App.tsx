@@ -17,6 +17,7 @@ import {
 import { AppShell } from './components/shell/AppShell';
 import { NotificationsSheet } from './components/shell/NotificationsSheet';
 import { GuidedTourOverlay } from './components/tour/GuidedTourOverlay';
+import { TourOpeningScreen } from './components/tour/TourOpeningScreen';
 import { BizView } from './components/views/BizView';
 import { SettlementsView } from './components/views/SettlementsView';
 import { TabPlaceholder } from './components/views/TabPlaceholder';
@@ -44,8 +45,6 @@ import {
 } from './utils/appPersistence';
 import { CYBER_INSURANCE_RECOMMENDATION } from './data/recommendations';
 import {
-  TOUR_BIZVIEW_PROMPTS,
-  TOUR_BIZVIEW_TAKEAWAY,
   TOUR_GENERAL_PROMPTS,
   TOUR_GENERAL_TAKEAWAY,
   TOUR_STEPS,
@@ -182,10 +181,11 @@ export default function App() {
   const [welcomeTourSeen, setWelcomeTourSeen] = useState<boolean>(
     initialPersisted.welcomeTourSeen
   );
+  const [showStartupWelcome, setShowStartupWelcome] = useState<boolean>(true);
+  const hasCompletedStartupRef = useRef(false);
   const [tourStepIndex, setTourStepIndex] = useState<number | null>(null);
-  const [tourViewMode, setTourViewMode] = useState<'step' | 'offer' | 'closing'>('step');
+  const [tourViewMode, setTourViewMode] = useState<'step' | 'closing'>('step');
   const [tourTransitionKey, setTourTransitionKey] = useState(0);
-  const hasAutoLaunchedTourRef = useRef(false);
   const tourSnapshotRef = useRef<TourRestoreSnapshot | null>(null);
   const timerRef = useRef<number | null>(null);
   const messageIdRef = useRef(initialPersisted.messageCounter);
@@ -337,33 +337,6 @@ export default function App() {
     ]
   );
 
-  // Separate BizView-scoped evaluation strictly for the optional tour offer interlude
-  // (enforces all 5 safeguards identically to the home screen).
-  const bizviewCrossSellDecision = useMemo(
-    () =>
-      evaluateCrossSellEligibility(
-        buildCrossSellInputFromScenario(crossSellScenario, 'bizview', {
-          unresolvedCaseA: issueWorkflow.caseAUnresolved,
-          unresolvedCaseB: issueWorkflow.caseBUnresolved,
-          hasActiveSupportDraft: hasSavedDraftSuppression,
-          cooldownActive: cyberCooldownActive,
-          dismissCount: cyberDismissCount,
-          impressionCount: cyberImpressionCount,
-          hasConfirmedSupplierPayable: Boolean(activeConnectedContext),
-        })
-      ),
-    [
-      crossSellScenario,
-      issueWorkflow.caseAUnresolved,
-      issueWorkflow.caseBUnresolved,
-      hasSavedDraftSuppression,
-      cyberCooldownActive,
-      cyberDismissCount,
-      cyberImpressionCount,
-      activeConnectedContext,
-    ]
-  );
-
   const handleSelectScenario = useCallback(
     (scenarioId: CrossSellDemoScenarioId) => {
       setCrossSellScenario(scenarioId);
@@ -441,7 +414,6 @@ export default function App() {
     setTourStepIndex(null);
     setTourViewMode('step');
     setWelcomeTourSeen(defaults.welcomeTourSeen);
-    hasAutoLaunchedTourRef.current = false;
     showNotice('Saved session data reset to defaults.');
   }, [showNotice]);
 
@@ -624,25 +596,15 @@ export default function App() {
 
     switch (step.id) {
       case 'bizview_glance':
-        setHelpView({ screen: 'closed' });
-        setAskMode('closed');
-        setResolverCaseId(null);
-        setSelectedThreadContext(null);
-        setActiveTab('bizview');
-        break;
       case 'daily_closing':
+      case 'ask_intro':
+      case 'ask_demo':
+        // Steps 1–4 keep Ask Vyapar sheets closed (Step 4 opens its dedicated walkthrough modal)
         setHelpView({ screen: 'closed' });
         setAskMode('closed');
         setResolverCaseId(null);
         setSelectedThreadContext(null);
         setActiveTab('bizview');
-        break;
-      case 'ask_hero':
-        setHelpView({ screen: 'closed' });
-        setResolverCaseId(null);
-        setSelectedThreadContext(null);
-        setActiveTab('bizview');
-        setAskMode('half');
         break;
       case 'support_listening':
         setHelpView({ screen: 'closed' });
@@ -757,49 +719,34 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  // Automatically launch the five-step warm welcome tour once on genuine first visit
-  useEffect(() => {
-    if (welcomeTourSeen || hasAutoLaunchedTourRef.current || isTourActive) {
-      return;
-    }
-    if (activeTab !== 'bizview' || hasOverlay) {
-      return;
-    }
-    const launchTimer = window.setTimeout(() => {
-      if (hasAutoLaunchedTourRef.current) return;
-      const firstTarget = document.querySelector('[data-tour="bizview-overview"]');
-      if (!(firstTarget instanceof HTMLElement)) return;
-      hasAutoLaunchedTourRef.current = true;
-      tourSnapshotRef.current = {
-        activeTab: 'bizview',
-        helpView: { screen: 'closed' },
-        askMode: 'closed',
-        cyberSheetOpen: false,
-        notificationsOpen: false,
-        selectedThreadContext: null,
-        scrollY: window.scrollY,
-        resolverCaseId: null,
-        closingPersonaId,
-        closingSheetTab: null,
-        whatsappPreviewOpen: false,
-        connectedSheetOpen: false,
-        crossSellScenario,
-        supportDraftUnresolved,
-        cyberCooldownActive,
-        cyberDismissCount,
-        cyberImpressionCount,
-      };
-      setTourStepIndex(0);
-      setTourViewMode('step');
-      applyTourStep(0);
-    }, 320);
-
-    return () => window.clearTimeout(launchTimer);
+  // Transition exactly once from the startup welcome screen directly into Step 1 on BizView
+  const handleStartupWelcomeComplete = useCallback(() => {
+    if (hasCompletedStartupRef.current) return;
+    hasCompletedStartupRef.current = true;
+    setShowStartupWelcome(false);
+    tourSnapshotRef.current = {
+      activeTab: 'bizview',
+      helpView: { screen: 'closed' },
+      askMode: 'closed',
+      cyberSheetOpen: false,
+      notificationsOpen: false,
+      selectedThreadContext: null,
+      scrollY: 0,
+      resolverCaseId: null,
+      closingPersonaId,
+      closingSheetTab: null,
+      whatsappPreviewOpen: false,
+      connectedSheetOpen: false,
+      crossSellScenario,
+      supportDraftUnresolved,
+      cyberCooldownActive,
+      cyberDismissCount,
+      cyberImpressionCount,
+    };
+    setTourStepIndex(0);
+    setTourViewMode('step');
+    applyTourStep(0);
   }, [
-    welcomeTourSeen,
-    isTourActive,
-    activeTab,
-    hasOverlay,
     closingPersonaId,
     crossSellScenario,
     supportDraftUnresolved,
@@ -811,22 +758,6 @@ export default function App() {
 
   const handleTourNext = useCallback(() => {
     if (tourStepIndex === null) return;
-    // After Step 3 (Ask Vyapar hero), optionally show at most ONE eligible offer interlude
-    if (tourStepIndex === 2) {
-      if (bizviewCrossSellDecision.allowed && bizviewCrossSellDecision.recommendation) {
-        setHelpView({ screen: 'closed' });
-        setAskMode('closed');
-        setResolverCaseId(null);
-        setSelectedThreadContext(null);
-        setActiveTab('bizview');
-        setTourViewMode('offer');
-        setTourTransitionKey((prev) => prev + 1);
-        return;
-      }
-      setTourStepIndex(3);
-      applyTourStep(3);
-      return;
-    }
     if (tourStepIndex >= TOUR_STEPS.length - 1) {
       setAskMode('closed');
       setHelpView({ screen: 'closed' });
@@ -837,7 +768,7 @@ export default function App() {
     const nextIndex = tourStepIndex + 1;
     setTourStepIndex(nextIndex);
     applyTourStep(nextIndex);
-  }, [tourStepIndex, bizviewCrossSellDecision, applyTourStep]);
+  }, [tourStepIndex, applyTourStep]);
 
   const handleTourFinish = useCallback(() => {
     setAskMode('closed');
@@ -849,40 +780,11 @@ export default function App() {
   }, []);
 
   const handleTourBack = useCallback(() => {
-    if (tourStepIndex === null) return;
-    if (tourViewMode === 'offer') {
-      setTourStepIndex(2);
-      applyTourStep(2);
-      return;
-    }
-    if (tourStepIndex <= 0) return;
+    if (tourStepIndex === null || tourStepIndex <= 0) return;
     const prevIndex = tourStepIndex - 1;
     setTourStepIndex(prevIndex);
     applyTourStep(prevIndex);
-  }, [tourStepIndex, tourViewMode, applyTourStep]);
-
-  const handleExploreTourOffer = useCallback(() => {
-    const rec = bizviewCrossSellDecision.recommendation;
-    if (!rec) return;
-    if (rec.id === 'cyber_insurance') {
-      setCyberJourneyOrigin('grow_business');
-      setCyberReturnAskMode('closed');
-      setCyberSheetOpen(true);
-      return;
-    }
-    if (rec.id === 'vendor_payments' && activeConnectedContext) {
-      setConnectedSheetOpen(true);
-      return;
-    }
-    showNotice('Full journey for this option is not available here yet.');
-  }, [bizviewCrossSellDecision.recommendation, activeConnectedContext, showNotice]);
-
-  const handleDismissTourOffer = useCallback(() => {
-    setCyberDismissCount((prev) => prev + 1);
-    setCyberCooldownActive(true);
-    setTourStepIndex(3);
-    applyTourStep(3);
-  }, [applyTourStep]);
+  }, [tourStepIndex, applyTourStep]);
 
   // Lock body scroll and handle Escape cleanly (closing topmost overlay first)
   useEffect(() => {
@@ -1335,21 +1237,19 @@ export default function App() {
             resolverCaseId ? issueWorkflow.requests[resolverCaseId].savedLocally : false
           }
           tourSuggestedPrompts={
-            isTourActive && tourViewMode === 'step' && !resolverCaseId
-              ? activeTourStep?.id === 'ask_hero'
-                ? TOUR_BIZVIEW_PROMPTS
-                : activeTourStep?.id === 'ask_anything'
-                  ? TOUR_GENERAL_PROMPTS
-                  : undefined
+            isTourActive &&
+            tourViewMode === 'step' &&
+            !resolverCaseId &&
+            activeTourStep?.id === 'ask_anything'
+              ? TOUR_GENERAL_PROMPTS
               : undefined
           }
           tourTakeawayLine={
-            isTourActive && tourViewMode === 'step' && !resolverCaseId
-              ? activeTourStep?.id === 'ask_hero'
-                ? TOUR_BIZVIEW_TAKEAWAY
-                : activeTourStep?.id === 'ask_anything'
-                  ? TOUR_GENERAL_TAKEAWAY
-                  : undefined
+            isTourActive &&
+            tourViewMode === 'step' &&
+            !resolverCaseId &&
+            activeTourStep?.id === 'ask_anything'
+              ? TOUR_GENERAL_TAKEAWAY
               : undefined
           }
           onPrepareSupportRequest={(caseId) => {
@@ -1463,8 +1363,13 @@ export default function App() {
         />
       )}
 
-      {/* Guided tour overlay — warm five-step journey, optional offer interlude & closing HDFC welcome */}
-      {isTourActive && tourStepIndex !== null && (
+      {/* Fresh application-launch welcome screen — independent of GuidedTourOverlay */}
+      {showStartupWelcome && (
+        <TourOpeningScreen onComplete={handleStartupWelcomeComplete} />
+      )}
+
+      {/* Guided tour overlay — warm six-step journey & closing HDFC welcome */}
+      {!showStartupWelcome && isTourActive && tourStepIndex !== null && (
         <GuidedTourOverlay
           mode={tourViewMode}
           step={activeTourStep}
@@ -1474,19 +1379,17 @@ export default function App() {
           askMode={askMode}
           helpScreen={helpView.screen}
           closingSheetOpen={closingSheetTab !== null}
-          offerRecommendation={
-            bizviewCrossSellDecision.allowed
-              ? bizviewCrossSellDecision.recommendation
-              : null
-          }
           isSubOverlayOpen={whatsappPreviewOpen || cyberSheetOpen}
           onBack={handleTourBack}
           onNext={handleTourNext}
           onSkip={exitTour}
           onFinish={handleTourFinish}
-          onExploreOffer={handleExploreTourOffer}
-          onDismissOffer={handleDismissTourOffer}
           onCompleteClosing={handleCompleteTourClosing}
+          onExploreVideoCyberInsurance={() => {
+            setCyberJourneyOrigin('grow_business');
+            setCyberReturnAskMode('closed');
+            setCyberSheetOpen(true);
+          }}
         />
       )}
 

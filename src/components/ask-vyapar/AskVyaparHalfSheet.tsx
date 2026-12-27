@@ -73,6 +73,10 @@ export function AskVyaparHalfSheet({
 }: AskVyaparHalfSheetProps) {
   const [input, setInput] = useState('');
   const [showPreviousList, setShowPreviousList] = useState(false);
+  const [keyboardViewport, setKeyboardViewport] = useState<{
+    top: number;
+    height: number;
+  } | null>(null);
   const bodyEndRef = useRef<HTMLDivElement | null>(null);
 
   const isPreviewMode = Boolean(previewMessages && previewMessages.length > 0);
@@ -86,6 +90,33 @@ export function AskVyaparHalfSheet({
     }
   }, [displayedMessages.length, viewingContextId]);
 
+  // Keep half-sheet cleanly docked above the mobile software keyboard without global transforms
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const syncViewport = () => {
+      const keyboardOpen = vv.height < window.innerHeight - 80;
+      if (keyboardOpen) {
+        setKeyboardViewport({
+          top: Math.max(0, Math.round(vv.offsetTop)),
+          height: Math.round(vv.height),
+        });
+      } else {
+        setKeyboardViewport(null);
+      }
+    };
+
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+    };
+  }, []);
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = input.trim();
@@ -94,9 +125,24 @@ export function AskVyaparHalfSheet({
     setInput('');
   };
 
+  const overlayViewportStyle: React.CSSProperties | undefined = keyboardViewport
+    ? {
+        top: `${keyboardViewport.top}px`,
+        height: `${keyboardViewport.height}px`,
+        bottom: 'auto',
+      }
+    : undefined;
+
+  const sheetMaxHeightStyle: React.CSSProperties | undefined = keyboardViewport
+    ? {
+        maxHeight: `${Math.max(220, keyboardViewport.height - 16)}px`,
+      }
+    : undefined;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col justify-end"
+      style={overlayViewportStyle}
+      className="fixed inset-0 z-50 flex flex-col justify-end overflow-x-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Ask Vyapar contextual assistant"
@@ -111,12 +157,13 @@ export function AskVyaparHalfSheet({
 
       {/* Rounded bottom half-sheet aligned to responsive app width */}
       <div
-        className={`relative z-10 mx-auto flex w-full max-w-[430px] flex-col rounded-t-[24px] bg-white shadow-[0_-8px_32px_rgba(16,24,40,0.22)] ${
+        style={sheetMaxHeightStyle}
+        className={`relative z-10 mx-auto flex w-full max-w-[430px] flex-col overflow-x-hidden rounded-t-[24px] bg-white shadow-[0_-8px_32px_rgba(16,24,40,0.22)] ${
           tourCompact
             ? resolverCaseId
-              ? 'max-h-[58vh]'
-              : 'max-h-[54vh]'
-            : 'max-h-[82vh]'
+              ? 'max-h-[58dvh]'
+              : 'max-h-[54dvh]'
+            : 'max-h-[82dvh]'
         }`}
       >
         {/* Drag handle */}
@@ -153,6 +200,7 @@ export function AskVyaparHalfSheet({
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
+              data-tour="ask-expand-btn"
               onClick={onExpand}
               aria-label="Expand Ask Vyapar to full screen"
               className="flex h-9 w-9 items-center justify-center rounded-full text-[#343B48] transition-colors duration-150 hover:bg-[#F2F4F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1349C5]/40"
@@ -319,7 +367,7 @@ export function AskVyaparHalfSheet({
           className="border-t border-[#EDF0F5] bg-white px-4 py-3 pb-safe md:px-6"
         >
           <div className="flex items-center gap-2.5">
-            <div className="flex h-11 flex-1 items-center gap-2 rounded-full border border-[#DCE3EE] bg-[#F5F7FA] px-3.5 focus-within:border-[#1349C5] focus-within:bg-white">
+            <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-[#DCE3EE] bg-[#F5F7FA] px-3.5 focus-within:border-[#1349C5] focus-within:bg-white">
               <Search className="h-[18px] w-[18px] shrink-0 text-[#5B6472]" strokeWidth={1.9} />
               <input
                 type="text"
@@ -331,7 +379,7 @@ export function AskVyaparHalfSheet({
                     : context.inputPlaceholder
                 }
                 aria-label="Ask Vyapar question"
-                className="w-full bg-transparent text-[13.5px] text-[#1A1F2C] placeholder:text-[#7B8494] focus:outline-none"
+                className="min-w-0 w-full bg-transparent text-[16px] leading-[1.3] text-[#1A1F2C] placeholder:text-[14px] placeholder:text-[#7B8494] focus:outline-none"
               />
             </div>
 

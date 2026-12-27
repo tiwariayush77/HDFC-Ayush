@@ -16,6 +16,7 @@ export function AskVyaparFab({ expanded, onClick }: AskVyaparFabProps) {
       <div className="mx-auto flex w-full max-w-[430px] justify-end">
         <button
           type="button"
+          data-tour="ask-vyapar-fab"
           onClick={onClick}
           aria-label="Ask Vyapar"
           aria-expanded={false}

@@ -91,14 +91,17 @@ export function TourClosingScreen({
         <div className="relative z-10 flex items-center justify-end px-5 pt-4">
           <button
             type="button"
+            data-tour-audio-toggle="true"
             onClick={onToggleAudio}
             disabled={audioStatus === 'unavailable'}
             aria-label={
               audioStatus === 'playing'
                 ? 'Mute tour sound'
-                : audioStatus === 'unavailable'
-                  ? 'Tour sound unavailable'
-                  : 'Enable tour sound'
+                : audioStatus === 'blocked'
+                  ? 'Sound paused by browser — tap to enable tour sound'
+                  : audioStatus === 'unavailable'
+                    ? 'Tour sound unavailable'
+                    : 'Enable tour sound'
             }
             className="flex h-8 w-8 items-center justify-center rounded-full border border-white/18 bg-white/8 text-[#E5EFF9] transition-colors hover:bg-white/16 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >

@@ -8,7 +8,10 @@ interface AppHeaderProps {
 
 export function AppHeader({ onHelpClick, onNotificationsClick }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 mx-auto w-full max-w-[430px] border-b border-[#EDF0F5] bg-white sm:shadow-[0_0_0_1px_#DCE2EC]">
+    <header
+      data-tour-safe-top="true"
+      className="sticky top-0 z-30 mx-auto w-full max-w-[430px] border-b border-[#EDF0F5] bg-white sm:shadow-[0_0_0_1px_#DCE2EC]"
+    >
       <div className="flex h-[60px] w-full items-center justify-between gap-3 px-4">
         {/* Left: Official HDFC Bank square logo asset + Merchant identity */}
         <div className="flex min-w-0 items-center gap-3">

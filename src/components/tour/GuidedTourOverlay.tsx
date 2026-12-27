@@ -7,14 +7,13 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { CrossSellRecommendation } from '../../data/recommendations';
 import { TOTAL_TOUR_STEPS, type TourStep } from '../../data/tourSteps';
 import type { AskVyaparMode } from '../../types/askVyapar';
+import { AskVyaparDemoVideoModal } from './AskVyaparDemoVideoModal';
 import { TourClosingScreen } from './TourClosingScreen';
-import { TourOfferInterludeCard } from './TourOfferInterludeCard';
 import { computeTourLayout, type TourLayoutResult } from './tourPositioning';
 
-export type TourViewMode = 'step' | 'offer' | 'closing';
+export type TourViewMode = 'step' | 'closing';
 
 interface GuidedTourOverlayProps {
   mode: TourViewMode;
@@ -25,15 +24,13 @@ interface GuidedTourOverlayProps {
   askMode: AskVyaparMode;
   helpScreen: 'closed' | 'landing' | 'reports' | 'draft' | 'requests';
   closingSheetOpen: boolean;
-  offerRecommendation: CrossSellRecommendation | null;
   isSubOverlayOpen: boolean;
   onBack: () => void;
   onNext: () => void;
   onSkip: () => void;
   onFinish: () => void;
-  onExploreOffer: () => void;
-  onDismissOffer: () => void;
   onCompleteClosing: () => void;
+  onExploreVideoCyberInsurance: () => void;
 }
 
 const TOUR_AUDIO_SRC = '/assets/aistudio/hdfc_gitter_9a4aa2db.mp3';
@@ -42,9 +39,30 @@ const TOUR_AUDIO_FADE_IN_MS = 600;
 const TOUR_AUDIO_FADE_OUT_MS = 280;
 const TOUR_AUDIO_FADE_STEP_MS = 40;
 const TARGET_READY_TIMEOUT_MS = 1200;
+const MAX_AUTO_AUDIO_RETRIES = 3;
 
 type TourAudioStatus = 'idle' | 'playing' | 'muted' | 'blocked' | 'unavailable';
 type MeasureStatus = 'measuring' | 'ready' | 'fallback';
+
+function measureTopChromeInset(viewportHeight: number): number {
+  const candidates = document.querySelectorAll('[data-tour-safe-top]');
+  let maxBottom = 0;
+
+  candidates.forEach((node) => {
+    if (!(node instanceof HTMLElement)) return;
+    const style = window.getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      return;
+    }
+    const r = node.getBoundingClientRect();
+    if (r.height <= 0 || r.width <= 0) return;
+    if (r.top <= 140 && r.bottom > 0 && r.bottom < viewportHeight * 0.42) {
+      maxBottom = Math.max(maxBottom, r.bottom);
+    }
+  });
+
+  return Math.round(maxBottom);
+}
 
 function measureBottomChromeInset(viewportHeight: number): number {
   const candidates = document.querySelectorAll(
@@ -78,13 +96,21 @@ function isPinnedInFixedOverlay(el: HTMLElement): boolean {
   return false;
 }
 
-function isTargetMostlyVisible(rect: DOMRect, viewportHeight: number, bottomInset: number): boolean {
-  const safeBottom = viewportHeight - Math.max(10, bottomInset);
-  const visibleTop = Math.max(8, rect.top);
-  const visibleBottom = Math.min(safeBottom, rect.bottom);
-  const visibleHeight = Math.max(0, visibleBottom - visibleTop);
-  if (rect.height <= 0) return false;
-  return visibleHeight >= Math.min(rect.height * 0.85, (safeBottom - 8) * 0.75);
+function isTargetClearOfChrome(
+  rect: DOMRect,
+  viewportHeight: number,
+  topInset: number,
+  bottomInset: number
+): boolean {
+  const safeTop = topInset > 0 ? topInset + 8 : 10;
+  const safeBottom = viewportHeight - Math.max(10, bottomInset + 8);
+  const availableH = Math.max(100, safeBottom - safeTop);
+  // If target fits inside the clear viewport band, require BOTH top & bottom visible.
+  if (rect.height <= availableH) {
+    return rect.top >= safeTop - 2 && rect.bottom <= safeBottom + 2;
+  }
+  // If target is taller than the clear band, anchor its top cleanly below the sticky header.
+  return rect.top >= safeTop - 2 && rect.top <= safeTop + 28;
 }
 
 export function GuidedTourOverlay({
@@ -96,15 +122,13 @@ export function GuidedTourOverlay({
   askMode,
   helpScreen,
   closingSheetOpen,
-  offerRecommendation,
   isSubOverlayOpen,
   onBack,
   onNext,
   onSkip,
   onFinish,
-  onExploreOffer,
-  onDismissOffer,
   onCompleteClosing,
+  onExploreVideoCyberInsurance,
 }: GuidedTourOverlayProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +138,10 @@ export function GuidedTourOverlay({
   const fadeTimerRef = useRef<number | null>(null);
   const userMutedRef = useRef(false);
   const audioUnavailableRef = useRef(false);
+  const playInFlightRef = useRef(false);
+  const isDisposingRef = useRef(false);
+  const pausedForVideoRef = useRef(false);
+  const autoRetryCountRef = useRef(0);
   const targetObserverRef = useRef<ResizeObserver | null>(null);
   const observedTargetRef = useRef<HTMLElement | null>(null);
   const scrolledForKeyRef = useRef<string | null>(null);
@@ -121,6 +149,8 @@ export function GuidedTourOverlay({
   const [audioStatus, setAudioStatus] = useState<TourAudioStatus>('idle');
   const [measureStatus, setMeasureStatus] = useState<MeasureStatus>('measuring');
   const [layout, setLayout] = useState<TourLayoutResult | null>(null);
+
+  const isStep4VideoOpen = mode === 'step' && step?.id === 'ask_demo';
 
   const clearFadeTimer = useCallback(() => {
     if (fadeTimerRef.current !== null) {
@@ -164,37 +194,83 @@ export function GuidedTourOverlay({
     }
   }, [clearFadeTimer]);
 
-  const attemptStartAudio = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || userMutedRef.current || audioUnavailableRef.current) return;
+  const attemptStartAudio = useCallback(
+    (source: 'autoplay' | 'gesture' | 'manual') => {
+      const audio = audioRef.current;
+      if (
+        !audio ||
+        isDisposingRef.current ||
+        userMutedRef.current ||
+        audioUnavailableRef.current ||
+        pausedForVideoRef.current ||
+        playInFlightRef.current
+      ) {
+        return;
+      }
 
-    audio.loop = true;
-    audio.volume = 0;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise
-        .then(() => {
-          if (audioUnavailableRef.current || userMutedRef.current || audio.paused) {
-            return;
-          }
+      if (!audio.paused && !audio.ended) {
+        setAudioStatus('playing');
+        return;
+      }
+
+      if (source === 'gesture') {
+        if (autoRetryCountRef.current >= MAX_AUTO_AUDIO_RETRIES) {
+          return;
+        }
+        autoRetryCountRef.current += 1;
+      }
+
+      audio.loop = true;
+      audio.volume = 0;
+      playInFlightRef.current = true;
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            playInFlightRef.current = false;
+            if (
+              isDisposingRef.current ||
+              audioUnavailableRef.current ||
+              userMutedRef.current ||
+              pausedForVideoRef.current ||
+              audio.paused
+            ) {
+              return;
+            }
+            setAudioStatus('playing');
+            fadeAudioTo(audio, TOUR_AUDIO_TARGET_VOLUME, TOUR_AUDIO_FADE_IN_MS);
+          })
+          .catch(() => {
+            playInFlightRef.current = false;
+            if (isDisposingRef.current) return;
+            if (audioUnavailableRef.current) {
+              setAudioStatus('unavailable');
+            } else if (!userMutedRef.current && !pausedForVideoRef.current) {
+              setAudioStatus('blocked');
+            }
+          });
+      } else {
+        playInFlightRef.current = false;
+        if (!audio.paused) {
           setAudioStatus('playing');
           fadeAudioTo(audio, TOUR_AUDIO_TARGET_VOLUME, TOUR_AUDIO_FADE_IN_MS);
-        })
-        .catch(() => {
-          if (audioUnavailableRef.current) {
-            setAudioStatus('unavailable');
-          } else if (!userMutedRef.current) {
-            setAudioStatus('blocked');
-          }
-        });
-    } else if (!audio.paused) {
-      setAudioStatus('playing');
-      fadeAudioTo(audio, TOUR_AUDIO_TARGET_VOLUME, TOUR_AUDIO_FADE_IN_MS);
-    }
-  }, [fadeAudioTo]);
+        } else if (!userMutedRef.current && !pausedForVideoRef.current) {
+          setAudioStatus('blocked');
+        }
+      }
+    },
+    [fadeAudioTo]
+  );
 
-  // Single-instance audio lifecycle tied strictly to tour mount/unmount (includes offer interlude & closing screen)
+  // Single-instance audio lifecycle tied strictly to tour mount/unmount (includes closing screen)
   useEffect(() => {
+    isDisposingRef.current = false;
+    userMutedRef.current = false;
+    pausedForVideoRef.current = false;
+    autoRetryCountRef.current = 0;
+    playInFlightRef.current = false;
+
     if (typeof Audio === 'undefined') {
       audioUnavailableRef.current = true;
       setAudioStatus('unavailable');
@@ -209,24 +285,38 @@ export function GuidedTourOverlay({
     audioUnavailableRef.current = false;
 
     const handleError = () => {
+      if (isDisposingRef.current) return;
       clearFadeTimer();
+      playInFlightRef.current = false;
       audioUnavailableRef.current = true;
       setAudioStatus('unavailable');
     };
 
+    const handlePlaying = () => {
+      if (isDisposingRef.current || userMutedRef.current || audioUnavailableRef.current) return;
+      setAudioStatus('playing');
+    };
+
     const handlePause = () => {
+      if (isDisposingRef.current || audioUnavailableRef.current || pausedForVideoRef.current) return;
       if (userMutedRef.current) {
         setAudioStatus('muted');
+      } else {
+        setAudioStatus('blocked');
       }
     };
 
     audio.addEventListener('error', handleError);
+    audio.addEventListener('playing', handlePlaying);
     audio.addEventListener('pause', handlePause);
 
-    attemptStartAudio();
+    attemptStartAudio('autoplay');
 
     return () => {
+      isDisposingRef.current = true;
+      playInFlightRef.current = false;
       audio.removeEventListener('error', handleError);
+      audio.removeEventListener('playing', handlePlaying);
       audio.removeEventListener('pause', handlePause);
       stopAudioImmediately();
       audio.removeAttribute('src');
@@ -235,6 +325,74 @@ export function GuidedTourOverlay({
     };
   }, [attemptStartAudio, clearFadeTimer, stopAudioImmediately]);
 
+  // Pause tour audio cleanly while Step 4 full-screen walkthrough is open so nothing overlaps
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || isDisposingRef.current || audioUnavailableRef.current) return;
+
+    if (isStep4VideoOpen) {
+      pausedForVideoRef.current = true;
+      clearFadeTimer();
+      if (!audio.paused) {
+        audio.pause();
+      }
+      return;
+    }
+
+    if (pausedForVideoRef.current) {
+      pausedForVideoRef.current = false;
+      if (!userMutedRef.current) {
+        attemptStartAudio('autoplay');
+      }
+    }
+  }, [isStep4VideoOpen, attemptStartAudio, clearFadeTimer]);
+
+  // If browser blocked audible autoplay on launch, resume seamlessly on the first user interaction
+  useEffect(() => {
+    if (
+      audioStatus !== 'blocked' ||
+      userMutedRef.current ||
+      audioUnavailableRef.current ||
+      isStep4VideoOpen
+    ) {
+      return;
+    }
+
+    const handleFirstGesture = (event: Event) => {
+      if (
+        userMutedRef.current ||
+        audioUnavailableRef.current ||
+        isDisposingRef.current ||
+        pausedForVideoRef.current
+      ) {
+        return;
+      }
+      if (event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Tab')) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        (target.closest('[data-tour-audio-toggle]') || target.closest('[data-tour-exit]'))
+      ) {
+        return;
+      }
+      attemptStartAudio('gesture');
+    };
+
+    window.addEventListener('touchend', handleFirstGesture, { passive: true });
+    window.addEventListener('pointerup', handleFirstGesture, { passive: true });
+    window.addEventListener('click', handleFirstGesture, { passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { passive: true });
+
+    return () => {
+      window.removeEventListener('touchend', handleFirstGesture);
+      window.removeEventListener('pointerup', handleFirstGesture);
+      window.removeEventListener('click', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+  }, [audioStatus, isStep4VideoOpen, attemptStartAudio]);
+
   const handleToggleAudio = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || audioUnavailableRef.current) {
@@ -242,22 +400,30 @@ export function GuidedTourOverlay({
       return;
     }
 
-    if (audioStatus === 'playing') {
+    if (audioStatus === 'playing' || !audio.paused) {
       userMutedRef.current = true;
       setAudioStatus('muted');
       fadeAudioTo(audio, 0, TOUR_AUDIO_FADE_OUT_MS, () => {
-        audio.pause();
+        if (userMutedRef.current) {
+          audio.pause();
+        }
       });
       return;
     }
 
     userMutedRef.current = false;
-    attemptStartAudio();
+    autoRetryCountRef.current = 0;
+    attemptStartAudio('manual');
   }, [audioStatus, attemptStartAudio, fadeAudioTo]);
 
   const retryAudioIfBlocked = useCallback(() => {
-    if (audioStatus === 'blocked' && !userMutedRef.current && !audioUnavailableRef.current) {
-      attemptStartAudio();
+    if (
+      audioStatus === 'blocked' &&
+      !userMutedRef.current &&
+      !audioUnavailableRef.current &&
+      !pausedForVideoRef.current
+    ) {
+      attemptStartAudio('gesture');
     }
   }, [audioStatus, attemptStartAudio]);
 
@@ -272,23 +438,22 @@ export function GuidedTourOverlay({
   }, [stopAudioImmediately, onCompleteClosing]);
 
   const handleNextStep = useCallback(() => {
-    if (measureStatus === 'measuring') return;
+    if (!isStep4VideoOpen && measureStatus === 'measuring') return;
     retryAudioIfBlocked();
     onNext();
-  }, [measureStatus, retryAudioIfBlocked, onNext]);
+  }, [isStep4VideoOpen, measureStatus, retryAudioIfBlocked, onNext]);
 
   const handleFinishStep = useCallback(() => {
     if (measureStatus === 'measuring') return;
     retryAudioIfBlocked();
-    // Keep audio playing gently into the warm closing welcome screen
     onFinish();
   }, [measureStatus, retryAudioIfBlocked, onFinish]);
 
   const handleBackStep = useCallback(() => {
-    if (mode === 'step' && measureStatus === 'measuring') return;
+    if (mode === 'step' && !isStep4VideoOpen && measureStatus === 'measuring') return;
     retryAudioIfBlocked();
     onBack();
-  }, [mode, measureStatus, retryAudioIfBlocked, onBack]);
+  }, [mode, isStep4VideoOpen, measureStatus, retryAudioIfBlocked, onBack]);
 
   // Dynamic spotlight target follows the live interactive sub-state within each step
   const effectiveSelector = (() => {
@@ -296,7 +461,7 @@ export function GuidedTourOverlay({
     if (step.id === 'daily_closing' && closingSheetOpen) {
       return '[data-tour="daily-closing-sheet"]';
     }
-    if ((step.id === 'ask_hero' || step.id === 'ask_anything') && askMode === 'full') {
+    if (step.id === 'ask_anything' && askMode === 'full') {
       return '[data-tour="ask-fullscreen-header"]';
     }
     if (step.id === 'support_listening') {
@@ -317,14 +482,16 @@ export function GuidedTourOverlay({
 
   const measureNaturalCardHeight = useCallback((): number => {
     const headerH = headerRef.current?.offsetHeight ?? 40;
-    const bodyH = bodyRef.current?.scrollHeight ?? 90;
+    const bodyH = bodyRef.current?.scrollHeight ?? 84;
     const footerH = footerRef.current?.offsetHeight ?? 48;
     return headerH + bodyH + footerH + 8;
   }, []);
 
-  // Measurement-based positioning synced to real DOM target readiness (steps only)
+  // Measurement-based positioning synced to real DOM target readiness AND sticky header/bottom chrome
   useLayoutEffect(() => {
-    if (isSubOverlayOpen || mode !== 'step' || !step || !effectiveSelector) return;
+    if (isSubOverlayOpen || isStep4VideoOpen || mode !== 'step' || !step || !effectiveSelector) {
+      return;
+    }
 
     let cancelled = false;
     let rafId = 0;
@@ -344,6 +511,7 @@ export function GuidedTourOverlay({
 
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      const topInset = measureTopChromeInset(vh);
       const bottomInset = measureBottomChromeInset(vh);
       const target = document.querySelector(effectiveSelector);
       const naturalCardHeight = measureNaturalCardHeight();
@@ -356,6 +524,7 @@ export function GuidedTourOverlay({
               targetRect: null,
               cardSize: { width: cardWidth, height: naturalCardHeight },
               viewport: { width: vw, height: vh },
+              topInset,
               bottomInset,
               preferredPlacement: step.preferredPlacement ?? 'auto',
             })
@@ -380,15 +549,17 @@ export function GuidedTourOverlay({
         observedTargetRef.current = target;
       }
 
+      // Precisely scroll non-fixed targets clear of sticky AppHeader + DateSelector
+      // so Steps 1 & 2 never clip underneath top chrome or behind the floating tour card.
       if (
         scrolledForKeyRef.current !== activeTransitionKey &&
         !isPinnedInFixedOverlay(target) &&
-        !isTargetMostlyVisible(rawRect, vh, bottomInset)
+        !isTargetClearOfChrome(rawRect, vh, topInset, bottomInset)
       ) {
         scrolledForKeyRef.current = activeTransitionKey;
-        const block: ScrollLogicalPosition =
-          rawRect.height > vh * 0.55 ? 'start' : 'center';
-        target.scrollIntoView({ behavior: 'auto', block });
+        const safeTop = topInset > 0 ? topInset + 10 : 12;
+        const targetScrollTop = Math.max(0, Math.round(window.scrollY + rawRect.top - safeTop));
+        window.scrollTo({ top: targetScrollTop, behavior: 'auto' });
         window.cancelAnimationFrame(rafId);
         rafId = window.requestAnimationFrame(computeAndCommit);
         return;
@@ -409,6 +580,7 @@ export function GuidedTourOverlay({
         },
         cardSize: { width: cardWidth, height: naturalCardHeight },
         viewport: { width: vw, height: vh },
+        topInset,
         bottomInset,
         preferredPlacement: step.preferredPlacement ?? 'auto',
       });
@@ -456,6 +628,7 @@ export function GuidedTourOverlay({
       if (cancelled || readyConfirmed) return;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      const topInset = measureTopChromeInset(vh);
       const bottomInset = measureBottomChromeInset(vh);
       const naturalCardHeight = measureNaturalCardHeight();
       setLayout(
@@ -463,6 +636,7 @@ export function GuidedTourOverlay({
           targetRect: null,
           cardSize: { width: Math.min(406, vw - 20), height: naturalCardHeight },
           viewport: { width: vw, height: vh },
+          topInset,
           bottomInset,
           preferredPlacement: step.preferredPlacement ?? 'auto',
         })
@@ -491,6 +665,7 @@ export function GuidedTourOverlay({
     effectiveSelector,
     currentScreenKey,
     isSubOverlayOpen,
+    isStep4VideoOpen,
     measureNaturalCardHeight,
   ]);
 
@@ -525,29 +700,20 @@ export function GuidedTourOverlay({
     );
   }
 
-  // Optional single-offer interlude (only rendered when centralized engine marks eligible)
-  if (mode === 'offer' && offerRecommendation) {
-    return (
-      <TourOfferInterludeCard
-        recommendation={offerRecommendation}
-        audioStatus={audioStatus}
-        onToggleAudio={handleToggleAudio}
-        onExplore={() => {
-          retryAudioIfBlocked();
-          onExploreOffer();
-        }}
-        onNotNow={() => {
-          retryAudioIfBlocked();
-          onDismissOffer();
-        }}
-        onBack={handleBackStep}
-        onSkip={handleSkipTour}
-      />
-    );
-  }
-
   if (!step) {
     return null;
+  }
+
+  // Dedicated full-screen walkthrough modal for Step 4
+  if (isStep4VideoOpen) {
+    return (
+      <AskVyaparDemoVideoModal
+        onExploreCyberInsurance={onExploreVideoCyberInsurance}
+        onBack={handleBackStep}
+        onContinue={handleNextStep}
+        onExit={handleSkipTour}
+      />
+    );
   }
 
   const isFirst = stepIndex === 0;
@@ -641,9 +807,10 @@ export function GuidedTourOverlay({
               {audioStatus === 'blocked' ? (
                 <button
                   type="button"
+                  data-tour-audio-toggle="true"
                   onClick={handleToggleAudio}
-                  aria-label="Tap to enable tour sound"
-                  title="Tap to enable tour sound"
+                  aria-label="Sound paused by browser — tap to enable tour sound"
+                  title="Sound paused by browser — tap to enable"
                   className="inline-flex h-6 items-center gap-1 rounded-full border border-white/28 bg-white/14 px-2 text-[10.5px] font-semibold text-white transition-colors hover:bg-white/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   <VolumeX className="h-3 w-3" strokeWidth={2.2} />
@@ -652,6 +819,7 @@ export function GuidedTourOverlay({
               ) : (
                 <button
                   type="button"
+                  data-tour-audio-toggle="true"
                   onClick={handleToggleAudio}
                   disabled={audioStatus === 'unavailable'}
                   aria-label={
@@ -680,6 +848,7 @@ export function GuidedTourOverlay({
 
               <button
                 type="button"
+                data-tour-exit="true"
                 onClick={handleSkipTour}
                 aria-label="Exit guided tour"
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#E5EFF9] transition-colors hover:bg-white/14 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
@@ -709,6 +878,7 @@ export function GuidedTourOverlay({
           >
             <button
               type="button"
+              data-tour-exit="true"
               onClick={handleSkipTour}
               className="rounded-md px-1.5 py-1 text-[12px] font-semibold text-[#E5EFF9] transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >

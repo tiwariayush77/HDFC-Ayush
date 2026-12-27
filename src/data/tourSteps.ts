@@ -1,7 +1,8 @@
 export type TourStepId =
   | 'bizview_glance'
   | 'daily_closing'
-  | 'ask_hero'
+  | 'ask_intro'
+  | 'ask_demo'
   | 'support_listening'
   | 'ask_anything';
 
@@ -14,34 +15,27 @@ export interface TourStep {
   preferredPlacement?: 'top' | 'bottom' | 'auto';
 }
 
-export const TOTAL_TOUR_STEPS = 5;
+export const TOTAL_TOUR_STEPS = 6;
 
-export const TOUR_BIZVIEW_PROMPTS: readonly string[] = [
-  "Summarise today's collections.",
-  "Explain today's settlement",
-  'Explain my pending amount.',
-];
-
-export const TOUR_BIZVIEW_TAKEAWAY =
-  "You don't have to explain everything again. Vyapar AI already has the context available on your screen.";
-
+// Prompts verified to return real grounded answers on BizView in askVyaparEngine
 export const TOUR_GENERAL_PROMPTS: readonly string[] = [
   'What payments are pending?',
-  'What supplier dues are coming up?',
-  'Download transaction report',
+  'Explain this settlement.',
+  "Summarise today's collections.",
   'How are my sales compared with yesterday?',
 ];
 
 export const TOUR_GENERAL_TAKEAWAY =
-  'Less searching. Less typing. More clarity. Ask Vyapar.';
+  "Ask about pending payments, today's sales or a settlement — Vyapar already knows what you're looking at.";
 
-export const TOUR_OFFER_HEADING = 'Something more for your business';
-export const TOUR_OFFER_COPY =
-  'Explore solutions that may make running your business easier.';
+export const TOUR_WELCOME_LOCKUP = 'HDFC Bank · SmartHub Vyapar';
+export const TOUR_INTRO_HEADING = 'Welcome to SmartHub Vyapar';
+export const TOUR_INTRO_PROMISE = "We're with you, every step of the way.";
+export const TOUR_INTRO_SKIP_CTA = 'Skip Intro';
 
 export const TOUR_CLOSING_LINE_1 = 'Your business has its own journey.';
 export const TOUR_CLOSING_LINE_2 =
-  "From managing everyday collections to finding the next opportunity, we're here to make things a little easier.";
+  "We're here to make things a little easier, every day.";
 export const TOUR_CLOSING_BRAND_LINE = 'We understand your world.';
 export const TOUR_CLOSING_CTA = 'Explore SmartHub Vyapar';
 
@@ -51,39 +45,47 @@ export const TOUR_STEPS: readonly TourStep[] = [
     stepNumber: 1,
     title: 'Your business, at a glance',
     targetSelector: '[data-tour="bizview-overview"]',
-    body: 'Your collections, transactions and settlements come together here. Start your day with a clearer picture of your business.',
-    preferredPlacement: 'auto',
+    body: 'Collections, transactions and settlements — all in one place, so you start every day with clarity.',
+    preferredPlacement: 'bottom',
   },
   {
     id: 'daily_closing',
     stepNumber: 2,
     title: 'Close your day with confidence',
     targetSelector: '[data-tour="daily-closing-strip"]',
-    body: "See what came in, what's pending and what needs your attention. Everything important, together.",
-    preferredPlacement: 'auto',
+    body: "Check what came in, what's still pending and what needs a quick look before you wrap up.",
+    preferredPlacement: 'bottom',
   },
   {
-    id: 'ask_hero',
+    id: 'ask_intro',
     stepNumber: 3,
     title: 'Have a question? Just ask.',
-    targetSelector: '[data-tour="ask-half-sheet-header"]',
-    body: "No need to search or type everything. Ask Vyapar understands the screen you're on and helps you find the answer.",
+    targetSelector: '[data-tour="ask-vyapar-fab"]',
+    body: "No need to hunt through menus. Ask Vyapar understands the screen you're on and helps you find answers quickly.",
     preferredPlacement: 'top',
   },
   {
-    id: 'support_listening',
+    id: 'ask_demo',
     stepNumber: 4,
+    title: 'See Ask Vyapar in action',
+    targetSelector: '[data-tour="ask-vyapar-fab"]',
+    body: 'A quick walkthrough of how Ask Vyapar understands your question and helps you explore options.',
+    preferredPlacement: 'auto',
+  },
+  {
+    id: 'support_listening',
+    stepNumber: 5,
     title: "Have a problem? We're listening.",
     targetSelector: '[data-tour="transaction-resolver-cta"]',
-    body: "Tell Vyapar AI what went wrong. In supported cases, it carries the relevant details into your request so you don't have to start from scratch.",
+    body: "Share what went wrong, and Vyapar helps carry key payment details into your support request so you don't have to retype everything.",
     preferredPlacement: 'auto',
   },
   {
     id: 'ask_anything',
-    stepNumber: 5,
+    stepNumber: 6,
     title: 'Anything else on your mind?',
     targetSelector: '[data-tour="ask-half-sheet-header"]',
-    body: "From daily collections to transactions and business information, just ask. You don't need to start from scratch.",
+    body: "Ask about pending payments, today's sales or a settlement — Vyapar already knows what you're looking at.",
     preferredPlacement: 'top',
   },
 ];

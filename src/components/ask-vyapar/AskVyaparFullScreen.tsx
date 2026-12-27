@@ -68,7 +68,7 @@ export function AskVyaparFullScreen({
 
   return (
     <div
-      className="fixed inset-y-0 inset-x-0 z-50 mx-auto w-full max-w-[430px] overflow-y-auto bg-white sm:shadow-[0_0_0_1px_#DCE2EC]"
+      className="fixed inset-0 z-50 mx-auto w-full max-w-[430px] overflow-x-hidden overflow-y-auto bg-white sm:shadow-[0_0_0_1px_#DCE2EC]"
       role="dialog"
       aria-modal="true"
       aria-label="Ask Vyapar full screen assistant"
@@ -204,9 +204,9 @@ export function AskVyaparFullScreen({
           </button>
         </div>
 
-        {/* Composer bar */}
+        {/* Composer bar — 16px prevents iOS Safari automatic focus zoom */}
         <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
-          <div className="flex h-12 flex-1 items-center gap-2.5 rounded-full border border-[#D4DAE4] bg-[#F5F7FA] px-4 focus-within:border-[#1349C5] focus-within:bg-white">
+          <div className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-[#D4DAE4] bg-[#F5F7FA] px-4 focus-within:border-[#1349C5] focus-within:bg-white">
             <Search className="h-[19px] w-[19px] shrink-0 text-[#5B6472]" strokeWidth={1.9} />
             <input
               type="text"
@@ -218,7 +218,7 @@ export function AskVyaparFullScreen({
                   : 'Ask about sales, settlements, or tasks'
               }
               aria-label="Ask Vyapar full screen question"
-              className="w-full bg-transparent text-[14px] text-[#1A1F2C] placeholder:text-[#7B8494] focus:outline-none"
+              className="min-w-0 w-full bg-transparent text-[16px] leading-[1.3] text-[#1A1F2C] placeholder:text-[14px] placeholder:text-[#7B8494] focus:outline-none"
             />
           </div>
 

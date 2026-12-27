@@ -21,6 +21,7 @@ export interface TourLayoutInput {
   targetRect: RectBox | null;
   cardSize: CardSize;
   viewport: ViewportSize;
+  topInset?: number;
   bottomInset?: number;
   preferredPlacement?: 'top' | 'bottom' | 'auto';
   padding?: number;
@@ -81,13 +82,15 @@ export function computeTourLayout({
   targetRect,
   cardSize,
   viewport,
+  topInset = 0,
   bottomInset = 0,
   preferredPlacement = 'auto',
   padding = DEFAULT_PADDING,
   gap = DEFAULT_GAP,
   edgeMargin = DEFAULT_EDGE_MARGIN,
 }: TourLayoutInput): TourLayoutResult {
-  const safeTop = edgeMargin;
+  const effectiveTopInset = topInset > 0 ? topInset + 8 : edgeMargin;
+  const safeTop = Math.min(effectiveTopInset, Math.max(edgeMargin, Math.floor(viewport.height * 0.32)));
   const safeLeft = edgeMargin;
   const safeRight = Math.max(safeLeft + 200, viewport.width - edgeMargin);
   const effectiveBottomInset = bottomInset > 0 ? bottomInset + 8 : edgeMargin;
@@ -96,7 +99,7 @@ export function computeTourLayout({
   const availableW = Math.max(200, safeRight - safeLeft);
   const availableH = Math.max(160, safeBottom - safeTop);
   const stackedWidth = Math.min(MAX_STACKED_CARD_WIDTH, availableW);
-  const desiredH = Math.max(160, Math.min(availableH, Math.ceil(cardSize.height || 240)));
+  const desiredH = Math.max(140, Math.min(availableH, Math.ceil(cardSize.height || 220)));
 
   // Fallback centered card when no measurable target exists
   if (!targetRect || targetRect.width <= 0 || targetRect.height <= 0) {
@@ -123,20 +126,23 @@ export function computeTourLayout({
   const spaceLeft = Math.max(0, spotlight.left - gap - safeLeft);
   const spaceRight = Math.max(0, safeRight - (spotlight.left + spotlight.width + gap));
 
-  // Evaluate horizontal side placement when viewport offers room beside the target
+  // On wide viewports, side placement can safely span the full vertical height
+  // (beside the centered 430px column, it never overlaps sticky top headers).
   if (spaceRight >= MIN_SIDE_CARD_WIDTH || spaceLeft >= MIN_SIDE_CARD_WIDTH) {
     const useRight = spaceRight >= spaceLeft;
     const sideSpace = useRight ? spaceRight : spaceLeft;
     const sideWidth = Math.round(
       Math.min(MAX_SIDE_CARD_WIDTH, Math.max(MIN_SIDE_CARD_WIDTH, sideSpace))
     );
-    const sideMaxHeight = Math.round(availableH);
+    const sideSafeTop = edgeMargin;
+    const sideAvailableH = Math.max(160, safeBottom - sideSafeTop);
+    const sideMaxHeight = Math.round(sideAvailableH);
     const effectiveH = Math.min(desiredH, sideMaxHeight);
     const cardLeft = useRight
       ? spotlight.left + spotlight.width + gap
       : spotlight.left - gap - sideWidth;
     const idealTop = targetCenterY - effectiveH / 2;
-    const cardTop = clamp(idealTop, safeTop, Math.max(safeTop, safeBottom - effectiveH));
+    const cardTop = clamp(idealTop, sideSafeTop, Math.max(sideSafeTop, safeBottom - effectiveH));
 
     return {
       spotlightRect: spotlight,
@@ -169,18 +175,27 @@ export function computeTourLayout({
     chosenSide = 'top';
   } else if (belowFits) {
     chosenSide = 'bottom';
+  } else if (preferredPlacement === 'bottom' && spaceBelow >= Math.min(130, availableH * 0.35)) {
+    chosenSide = 'bottom';
+  } else if (preferredPlacement === 'top' && spaceAbove >= Math.min(130, availableH * 0.35)) {
+    chosenSide = 'top';
   } else {
-    chosenSide = spaceAbove >= spaceBelow ? 'top' : 'bottom';
+    chosenSide = spaceBelow >= spaceAbove ? 'bottom' : 'top';
   }
 
   const chosenSpace = chosenSide === 'top' ? spaceAbove : spaceBelow;
   const minUsableH = Math.min(MIN_READABLE_HEIGHT, availableH);
-  const canStayNonOverlapping = chosenSpace >= minUsableH;
+  const canStayNonOverlapping = chosenSpace >= Math.min(desiredH, Math.max(140, chosenSpace));
+  const strictlyNonOverlapping = chosenSpace >= desiredH;
 
   const cardMaxHeight = Math.round(
-    canStayNonOverlapping
+    strictlyNonOverlapping
       ? Math.min(availableH, Math.max(minUsableH, chosenSpace))
-      : Math.min(availableH, Math.max(minUsableH, Math.round(availableH * 0.48)))
+      : preferredPlacement === 'bottom' && chosenSide === 'bottom'
+        ? Math.min(availableH, Math.max(desiredH, Math.min(minUsableH, chosenSpace || minUsableH)))
+        : canStayNonOverlapping && chosenSpace >= 140
+          ? Math.min(availableH, chosenSpace)
+          : Math.min(availableH, Math.max(minUsableH, Math.round(availableH * 0.45)))
   );
 
   const effectiveH = Math.min(desiredH, cardMaxHeight);
